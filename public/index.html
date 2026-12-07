@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Kids Arcade Hub — Multiplayer &amp; AI Games</title>
+    <title>Kids Arcade Hub — KBC &amp; Multiplayer Games</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -22,8 +22,11 @@
         </div>
       </div>
       <div class="topbar-actions">
-        <button id="soundToggleBtn" class="btn btn-pill btn-ghost" type="button" title="Toggle Sound">
-          🔊 Sound On
+        <button id="voiceToggleBtn" class="btn btn-pill btn-ghost" type="button" title="Toggle Host Voice">
+          🎙️ Voice On
+        </button>
+        <button id="soundToggleBtn" class="btn btn-pill btn-ghost" type="button" title="Toggle Music &amp; SFX">
+          🔊 Music On
         </button>
         <button id="leaveRoomBtn" class="btn btn-pill btn-danger hidden" type="button">
           🚪 Leave Room
@@ -150,7 +153,7 @@
             </div>
 
             <div class="card" id="kbcSettingsCard">
-              <h3>⚙️ Quiz Settings</h3>
+              <h3>⚙️ KBC Quiz Settings</h3>
               <div class="settings-form">
                 <label>
                   Difficulty
@@ -181,9 +184,10 @@
                 <label>
                   Timer
                   <select id="settingSeconds">
-                    <option value="10">10 seconds</option>
-                    <option value="15" selected>15 seconds</option>
                     <option value="20">20 seconds</option>
+                    <option value="30">30 seconds</option>
+                    <option value="40" selected>40 seconds (Real KBC)</option>
+                    <option value="60">60 seconds</option>
                   </select>
                 </label>
               </div>
@@ -199,56 +203,91 @@
         </div>
       </section>
 
-      <!-- SCREEN 3: KBC FASTEST-FINGER QUIZ ARENA -->
-      <section id="kbcScreen" class="screen hidden">
-        <div class="kbc-top-strip card">
-          <div class="kbc-progress">
-            <span id="kbcRoundBadge" class="badge badge-info">Question 1 / 10</span>
-            <span id="kbcCatBadge" class="badge badge-purple">Space</span>
-            <span id="kbcDiffBadge" class="badge badge-gold">Easy</span>
-          </div>
-          <div class="timer-wrap">
-            <div class="timer-bar-bg">
-              <div id="kbcTimerBar" class="timer-bar-fill"></div>
+      <!-- SCREEN 3: REAL KBC HOT SEAT STUDIO ARENA -->
+      <section id="kbcScreen" class="screen hidden kbc-studio">
+        <div class="kbc-stage-spotlights" aria-hidden="true"></div>
+
+        <!-- KBC Top Header & Contestant Strip -->
+        <div class="kbc-studio-header">
+          <div class="kbc-logo-emblem">
+            <span class="kbc-emblem-ring">🏆</span>
+            <div>
+              <div class="kbc-show-title">KAUN BANEGA QUIZ CHAMP</div>
+              <div class="kbc-meta-badges">
+                <span id="kbcRoundBadge" class="kbc-tag">Q 1 / 10</span>
+                <span id="kbcCatBadge" class="kbc-tag">SPACE</span>
+                <span id="kbcDiffBadge" class="kbc-tag">EASY</span>
+              </div>
             </div>
-            <span id="kbcTimerText" class="timer-text">15s</span>
+          </div>
+
+          <!-- Iconic KBC Circular Clock -->
+          <div class="kbc-clock-container" aria-label="Question Countdown Timer">
+            <svg class="kbc-clock-svg" viewBox="0 0 120 120">
+              <circle class="kbc-clock-track" cx="60" cy="60" r="52" />
+              <circle id="kbcClockArc" class="kbc-clock-arc" cx="60" cy="60" r="52" />
+            </svg>
+            <div class="kbc-clock-inner">
+              <span id="kbcTimerText" class="kbc-clock-num">40</span>
+              <span class="kbc-clock-sec">SEC</span>
+            </div>
           </div>
         </div>
 
         <div id="kbcScoreboard" class="scoreboard-strip"></div>
 
         <!-- Get Ready State -->
-        <div id="kbcReadyPanel" class="card center-panel hidden">
-          <div class="pulse-emoji">⚡</div>
-          <h2 id="kbcReadyTitle">Get Ready!</h2>
-          <p class="muted">First player to tap the right answer wins the point!</p>
+        <div id="kbcReadyPanel" class="kbc-hex-stage center-panel hidden">
+          <div class="kbc-spotlight-icon">✨</div>
+          <h2 id="kbcReadyTitle" class="kbc-gold-title">Welcome to the Hot Seat!</h2>
+          <p class="kbc-subtitle">
+            40 seconds on the clock! Lock your answer fast — fastest right answer wins the point when time ends!
+          </p>
         </div>
 
-        <!-- Active Question Panel -->
-        <div id="kbcQuestionPanel" class="card kbc-question-card hidden">
-          <h2 id="kbcQuestionText" class="question-text">Question loads here...</h2>
-          <div id="kbcLockBanner" class="lock-banner hidden">
-            🙈 Oops! Wrong answer — your buttons are locked for this question!
+        <!-- Active Question Panel (Real KBC Hexagonal Question + A/B/C/D Grid) -->
+        <div id="kbcQuestionPanel" class="kbc-stage-board hidden">
+          <div class="kbc-host-status" id="kbcHostStatus">
+            🎙️ Computer ji, sawaal screen par pesh kiya jaye...
           </div>
-          <div id="kbcOptionsGrid" class="options-grid"></div>
+
+          <div class="kbc-question-wrapper">
+            <div class="kbc-gold-line"></div>
+            <div class="kbc-question-hex">
+              <h2 id="kbcQuestionText" class="kbc-question-text">Question loads here...</h2>
+            </div>
+            <div class="kbc-gold-line"></div>
+          </div>
+
+          <div id="kbcLockStatusBanner" class="kbc-lock-banner hidden">
+            🔒 Answer Locked! Waiting for the 40-second timer to finish to reveal who answered first...
+          </div>
+
+          <div id="kbcOptionsGrid" class="kbc-options-grid"></div>
         </div>
 
-        <!-- Round Result Overlay Card -->
-        <div id="kbcResultPanel" class="card kbc-result-card hidden">
-          <div id="kbcResultEmoji" class="result-emoji">🎉</div>
-          <h2 id="kbcResultHeadline">Round Winner!</h2>
-          <p id="kbcCorrectAnswerLine" class="correct-line"></p>
-          <div id="kbcFunFact" class="fun-fact-box"></div>
+        <!-- End-of-Timer Reveal & Speed Leaderboard -->
+        <div id="kbcResultPanel" class="kbc-result-stage hidden">
+          <div class="kbc-result-banner">
+            <div id="kbcResultEmoji" class="result-emoji">🎉</div>
+            <h2 id="kbcResultHeadline" class="kbc-gold-title">Time's Up!</h2>
+            <p id="kbcCorrectAnswerLine" class="kbc-correct-line"></p>
+          </div>
+
+          <div id="kbcRoundBreakdown" class="kbc-breakdown-list"></div>
+
+          <div id="kbcFunFact" class="kbc-fun-fact"></div>
+
           <div class="result-actions">
-            <button id="kbcNextBtn" class="btn btn-primary hidden" type="button">
+            <button id="kbcNextBtn" class="btn kbc-gold-btn hidden" type="button">
               Next Question ➡️
             </button>
           </div>
         </div>
 
         <!-- Safe Emoji Reaction Bar -->
-        <div class="reaction-bar card">
-          <span class="muted">Reactions:</span>
+        <div class="reaction-bar card kbc-reaction-bar">
+          <span class="muted">Live Audience Reactions:</span>
           <div id="reactionButtons" class="reaction-buttons"></div>
           <div id="reactionFeed" class="reaction-feed"></div>
         </div>
@@ -256,10 +295,10 @@
 
       <!-- SCREEN 4: PODIUM / GAME OVER -->
       <section id="podiumScreen" class="screen hidden">
-        <div class="card podium-card">
+        <div class="card podium-card kbc-podium-card">
           <div class="trophy-hero">🏆</div>
-          <h2 id="podiumTitle">Match Complete!</h2>
-          <p id="podiumSubtitle" class="muted">Great job everyone!</p>
+          <h2 id="podiumTitle" class="kbc-gold-title">Match Complete!</h2>
+          <p id="podiumSubtitle" class="muted">Final Leaderboard &amp; Awards</p>
 
           <div id="podiumStandings" class="podium-standings"></div>
           <div id="podiumAwards" class="awards-row"></div>

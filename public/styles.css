@@ -1,17 +1,20 @@
 :root {
-  --bg: #0f172a;
-  --surface: #1e293b;
-  --surface-2: #27354d;
-  --border: rgba(255, 255, 255, 0.12);
+  --bg: #07061a;
+  --surface: #141236;
+  --surface-2: #1f1b4d;
+  --border: rgba(246, 196, 83, 0.26);
   --text: #f8fafc;
-  --muted: #94a3b8;
+  --muted: #a5b4fc;
   --primary: #ff9f1c;
-  --primary-dark: #e07b00;
   --secondary: #38bdf8;
   --accent: #a855f7;
-  --success: #22c55e;
-  --danger: #ef4444;
-  --gold: #facc15;
+  --success: #16a34a;
+  --danger: #dc2626;
+  --gold: #f6c453;
+  --gold-bright: #ffe082;
+  --kbc-navy: #0a092d;
+  --kbc-indigo: #1c1456;
+  --kbc-purple: #2f1767;
   --radius: 20px;
 }
 
@@ -22,7 +25,7 @@
 body {
   margin: 0;
   font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-  background: radial-gradient(circle at top left, #1e1b4b, #0f172a 60%);
+  background: radial-gradient(circle at 50% 0%, #261661 0%, #0a0924 55%, #050414 100%);
   color: var(--text);
   min-height: 100vh;
   overflow-x: hidden;
@@ -31,21 +34,21 @@ body {
 .bg-shapes .shape {
   position: fixed;
   border-radius: 999px;
-  filter: blur(70px);
+  filter: blur(85px);
   opacity: 0.22;
   pointer-events: none;
   z-index: 0;
 }
-.s1 { width: 340px; height: 340px; background: #ff9f1c; top: -90px; left: -90px; }
-.s2 { width: 380px; height: 380px; background: #a855f7; bottom: -120px; right: -80px; }
-.s3 { width: 260px; height: 260px; background: #38bdf8; top: 45%; left: 50%; }
+.s1 { width: 340px; height: 340px; background: #f6c453; top: -110px; left: -90px; }
+.s2 { width: 380px; height: 380px; background: #7c3aed; bottom: -120px; right: -80px; }
+.s3 { width: 280px; height: 280px; background: #2563eb; top: 45%; left: 50%; }
 
 .topbar {
   position: relative;
   z-index: 2;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 18px 20px 8px;
+  padding: 16px 20px 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -59,29 +62,30 @@ body {
   gap: 12px;
 }
 .brand-logo {
-  font-size: 2.2rem;
-  background: linear-gradient(135deg, #ff9f1c, #ffbf69);
-  width: 52px;
-  height: 52px;
+  font-size: 2.1rem;
+  background: linear-gradient(135deg, #f6c453, #f97316);
+  width: 50px;
+  height: 50px;
   display: grid;
   place-items: center;
   border-radius: 16px;
-  box-shadow: 0 8px 20px rgba(255, 159, 28, 0.35);
+  box-shadow: 0 8px 20px rgba(246, 196, 83, 0.32);
 }
 .brand h1 {
   margin: 0;
-  font-size: 1.45rem;
+  font-size: 1.4rem;
 }
 .brand-sub {
   margin: 2px 0 0;
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
 }
 
 .topbar-actions {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
+  flex-wrap: wrap;
 }
 
 .container {
@@ -89,7 +93,7 @@ body {
   z-index: 2;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 14px 20px 48px;
+  padding: 12px 20px 48px;
 }
 
 .hidden {
@@ -97,11 +101,11 @@ body {
 }
 
 .card {
-  background: rgba(30, 41, 59, 0.9);
+  background: rgba(17, 15, 48, 0.9);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 20px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
   backdrop-filter: blur(8px);
 }
 
@@ -149,8 +153,8 @@ body {
 }
 .btn-pill {
   border-radius: 999px;
-  padding: 8px 15px;
-  font-size: 0.9rem;
+  padding: 8px 14px;
+  font-size: 0.88rem;
 }
 .btn-lg {
   padding: 14px 24px;
@@ -162,7 +166,8 @@ body {
   font-size: 1.15rem;
 }
 .btn-primary {
-  background: linear-gradient(135deg, #ff9f1c, #f97316);
+  background: linear-gradient(135deg, #f6c453, #f97316);
+  color: #180c00;
   box-shadow: 0 6px 18px rgba(249, 115, 22, 0.35);
 }
 .btn-secondary {
@@ -190,7 +195,7 @@ select {
 }
 input[type='text']:focus,
 select:focus {
-  border-color: var(--secondary);
+  border-color: var(--gold);
 }
 
 .badge {
@@ -246,8 +251,8 @@ select:focus {
   transition: transform 0.12s ease, border-color 0.12s ease;
 }
 .avatar-btn.selected {
-  border-color: var(--primary);
-  background: rgba(255, 159, 28, 0.2);
+  border-color: var(--gold);
+  background: rgba(246, 196, 83, 0.2);
   transform: scale(1.08);
 }
 
@@ -271,7 +276,7 @@ select:focus {
   margin-bottom: 20px;
 }
 .game-card {
-  background: rgba(30, 41, 59, 0.92);
+  background: rgba(17, 15, 48, 0.92);
   border: 2px solid var(--border);
   border-radius: var(--radius);
   padding: 18px;
@@ -285,8 +290,8 @@ select:focus {
   transform: translateY(-3px);
 }
 .game-card.selected {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(255, 159, 28, 0.2);
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(246, 196, 83, 0.22);
 }
 .game-card.coming-soon {
   opacity: 0.72;
@@ -367,7 +372,7 @@ select:focus {
 }
 .room-code-box {
   background: var(--surface-2);
-  border: 2px dashed rgba(255, 255, 255, 0.2);
+  border: 2px dashed rgba(246, 196, 83, 0.4);
   border-radius: 16px;
   padding: 12px 18px;
   text-align: center;
@@ -425,7 +430,7 @@ select:focus {
 }
 .slot-card.empty {
   border-style: dashed;
-  background: rgba(39, 53, 77, 0.45);
+  background: rgba(31, 27, 77, 0.45);
 }
 .slot-card.is-me {
   border-color: var(--secondary);
@@ -493,8 +498,8 @@ select:focus {
   font-weight: 700;
 }
 .mini-game-btn.active {
-  border-color: var(--primary);
-  background: rgba(255, 159, 28, 0.16);
+  border-color: var(--gold);
+  background: rgba(246, 196, 83, 0.16);
 }
 .mini-game-btn:disabled {
   opacity: 0.6;
@@ -525,87 +530,202 @@ select:focus {
   text-align: center;
 }
 
-/* KBC Game Screen */
-.kbc-top-strip {
+/* ===================================================
+   REAL KBC HOT SEAT STUDIO ARENA
+   =================================================== */
+.kbc-studio {
+  position: relative;
+  border-radius: 26px;
+  padding: 20px;
+  background:
+    radial-gradient(ellipse at 50% 18%, rgba(110, 56, 226, 0.42), transparent 55%),
+    radial-gradient(ellipse at 50% 100%, rgba(246, 196, 83, 0.14), transparent 50%),
+    linear-gradient(180deg, #0b0729 0%, #160d44 52%, #090622 100%);
+  border: 2px solid rgba(246, 196, 83, 0.45);
+  box-shadow: 0 0 60px rgba(76, 29, 149, 0.45), inset 0 0 40px rgba(246, 196, 83, 0.08);
+  overflow: hidden;
+}
+
+.kbc-stage-spotlights {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    conic-gradient(from 165deg at 20% 0%, rgba(246, 196, 83, 0.08) 0deg, transparent 22deg),
+    conic-gradient(from 175deg at 80% 0%, rgba(167, 139, 250, 0.09) 0deg, transparent 22deg);
+}
+
+.kbc-studio-header {
+  position: relative;
+  z-index: 2;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 14px;
+  justify-content: space-between;
+  gap: 16px;
   flex-wrap: wrap;
   margin-bottom: 14px;
 }
-.kbc-progress {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.timer-wrap {
+
+.kbc-logo-emblem {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex: 1;
-  max-width: 340px;
-  min-width: 200px;
-}
-.timer-bar-bg {
-  flex: 1;
-  height: 14px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  overflow: hidden;
-}
-.timer-bar-fill {
-  height: 100%;
-  width: 100%;
-  background: linear-gradient(90deg, #22c55e, #facc15, #ef4444);
-  transition: width 0.1s linear;
-}
-.timer-text {
-  font-weight: 900;
-  min-width: 40px;
-  text-align: right;
-  font-size: 1.05rem;
+  gap: 14px;
 }
 
+.kbc-emblem-ring {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #2a1868, #0f0a34);
+  border: 3px solid var(--gold);
+  box-shadow: 0 0 18px rgba(246, 196, 83, 0.45);
+  display: grid;
+  place-items: center;
+  font-size: 1.7rem;
+}
+
+.kbc-show-title {
+  font-size: 1.15rem;
+  font-weight: 900;
+  letter-spacing: 1.6px;
+  background: linear-gradient(90deg, #ffe082, #f6c453, #fff3c4);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.kbc-meta-badges {
+  display: flex;
+  gap: 8px;
+  margin-top: 5px;
+  flex-wrap: wrap;
+}
+
+.kbc-tag {
+  background: rgba(12, 10, 44, 0.85);
+  border: 1px solid rgba(246, 196, 83, 0.55);
+  color: #fde68a;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+}
+
+/* Iconic KBC Circular Clock */
+.kbc-clock-container {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle, #18114b, #07051d);
+  box-shadow: 0 0 24px rgba(246, 196, 83, 0.35), inset 0 0 14px rgba(56, 189, 248, 0.25);
+}
+
+.kbc-clock-svg {
+  width: 96px;
+  height: 96px;
+  transform: rotate(-90deg);
+}
+
+.kbc-clock-track {
+  fill: none;
+  stroke: rgba(246, 196, 83, 0.2);
+  stroke-width: 7;
+}
+
+.kbc-clock-arc {
+  fill: none;
+  stroke: #f6c453;
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-dasharray: 326.73;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.12s linear, stroke 0.2s ease;
+}
+.kbc-clock-arc.urgent {
+  stroke: #ef4444;
+}
+
+.kbc-clock-inner {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+
+.kbc-clock-num {
+  font-size: 1.7rem;
+  font-weight: 900;
+  color: #ffe082;
+}
+.kbc-clock-sec {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  color: #a5b4fc;
+  margin-top: 2px;
+}
+
+/* Scoreboard Strip */
 .scoreboard-strip {
+  position: relative;
+  z-index: 2;
   display: flex;
   gap: 10px;
   overflow-x: auto;
   padding-bottom: 6px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 .score-pill {
-  background: rgba(30, 41, 59, 0.95);
-  border: 2px solid var(--border);
+  background: linear-gradient(180deg, rgba(28, 20, 86, 0.92), rgba(11, 9, 44, 0.95));
+  border: 2px solid rgba(246, 196, 83, 0.35);
   border-radius: 14px;
   padding: 8px 14px;
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 145px;
+  min-width: 165px;
 }
 .score-pill.leader {
-  border-color: var(--gold);
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 12px rgba(246, 196, 83, 0.35);
 }
 .score-pill.is-me {
-  background: rgba(56, 189, 248, 0.15);
+  background: linear-gradient(180deg, rgba(37, 99, 235, 0.35), rgba(15, 23, 66, 0.95));
 }
-.score-pill.locked {
-  border-color: var(--danger);
-  opacity: 0.65;
+.score-pill.locked-in {
+  border-color: #fb923c;
+  box-shadow: 0 0 12px rgba(251, 146, 60, 0.4);
 }
 .score-pts {
   margin-left: auto;
   font-weight: 900;
-  color: var(--gold);
+  color: var(--gold-bright);
+}
+
+/* KBC Ready & Question Stage */
+.kbc-hex-stage,
+.kbc-stage-board,
+.kbc-result-stage {
+  position: relative;
+  z-index: 2;
 }
 
 .center-panel {
   text-align: center;
-  padding: 48px 24px;
+  padding: 46px 24px;
   margin-bottom: 14px;
+  border-radius: 22px;
+  border: 2px solid rgba(246, 196, 83, 0.5);
+  background: rgba(10, 9, 45, 0.85);
 }
-.pulse-emoji {
+
+.kbc-spotlight-icon {
   font-size: 3.4rem;
   animation: bounce 0.9s infinite alternate;
 }
@@ -614,95 +734,208 @@ select:focus {
   to { transform: translateY(-10px); }
 }
 
-.kbc-question-card {
-  margin-bottom: 14px;
+.kbc-gold-title {
+  margin: 8px 0;
+  background: linear-gradient(90deg, #ffe082, #f6c453, #ffffff, #f6c453);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
-.question-text {
-  margin: 0 0 18px;
-  font-size: 1.45rem;
-  line-height: 1.38;
-  text-align: center;
+.kbc-subtitle {
+  color: #c7d2fe;
+  max-width: 580px;
+  margin: 0 auto;
 }
-.lock-banner {
-  background: rgba(239, 68, 68, 0.2);
-  border: 1px solid rgba(239, 68, 68, 0.5);
-  color: #fecaca;
-  padding: 10px 14px;
-  border-radius: 12px;
+
+.kbc-host-status {
   text-align: center;
+  color: #fde68a;
   font-weight: 700;
-  margin-bottom: 14px;
+  font-size: 0.96rem;
+  margin-bottom: 12px;
+  letter-spacing: 0.3px;
 }
-.options-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 14px;
-}
-.option-btn {
+
+/* Hexagonal Question Box with Connector Lines */
+.kbc-question-wrapper {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 16px 18px;
-  border-radius: 16px;
-  border: 2px solid rgba(255, 255, 255, 0.16);
-  background: linear-gradient(180deg, #27354d, #1b2538);
-  color: #fff;
-  font-size: 1.05rem;
+  margin-bottom: 18px;
+}
+
+.kbc-gold-line {
+  height: 2px;
+  flex: 0.12;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+}
+
+.kbc-question-hex {
+  flex: 1;
+  background: linear-gradient(180deg, #1b135c 0%, #0b0833 52%, #17104e 100%);
+  border: 2.5px solid var(--gold);
+  border-radius: 22px;
+  padding: 22px 28px;
+  box-shadow: 0 0 28px rgba(246, 196, 83, 0.28), inset 0 0 22px rgba(99, 102, 241, 0.25);
+  position: relative;
+}
+
+.kbc-question-text {
+  margin: 0;
+  font-size: 1.4rem;
+  line-height: 1.4;
+  text-align: center;
+  color: #ffffff;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
+.kbc-lock-banner {
+  background: linear-gradient(90deg, rgba(234, 88, 12, 0.25), rgba(245, 158, 11, 0.35), rgba(234, 88, 12, 0.25));
+  border: 1.5px solid #fb923c;
+  color: #fed7aa;
+  padding: 10px 16px;
+  border-radius: 999px;
+  text-align: center;
+  font-weight: 800;
+  margin: 0 auto 16px;
+  max-width: 680px;
+}
+
+/* KBC 2x2 Hex/Beveled Option Pills */
+.kbc-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px 20px;
+  margin-bottom: 16px;
+}
+
+.kbc-option-btn {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 22px;
+  border-radius: 999px;
+  border: 2.5px solid var(--gold);
+  background: linear-gradient(180deg, #1e1664 0%, #0c0936 55%, #161050 100%);
+  color: #ffffff;
+  font-size: 1.06rem;
   font-weight: 700;
   cursor: pointer;
   text-align: left;
-  transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
-}
-.option-btn:hover:not(:disabled) {
-  transform: translateY(-2px);
-  border-color: var(--primary);
-  background: linear-gradient(180deg, #334563, #233048);
-}
-.option-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-.option-btn.correct {
-  background: linear-gradient(135deg, #16a34a, #22c55e);
-  border-color: #86efac;
-  opacity: 1;
-}
-.option-btn.wrong {
-  background: linear-gradient(135deg, #b91c1c, #ef4444);
-  border-color: #fca5a5;
-}
-.option-letter {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: rgba(255, 159, 28, 0.22);
-  color: #fdba74;
-  display: grid;
-  place-items: center;
-  font-weight: 900;
-  flex-shrink: 0;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: transform 0.1s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
 
-.kbc-result-card {
-  text-align: center;
+.kbc-option-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 0 22px rgba(246, 196, 83, 0.55);
+  background: linear-gradient(180deg, #2b2085 0%, #140f4f 100%);
+}
+
+.kbc-option-btn:disabled {
+  cursor: not-allowed;
+}
+
+/* Classic KBC "Lock kiya jaye!" Orange-Gold highlight */
+.kbc-option-btn.locked-choice {
+  background: linear-gradient(180deg, #fb923c 0%, #ea580c 55%, #c2410c 100%);
+  border-color: #fff3c4;
+  color: #ffffff;
+  box-shadow: 0 0 26px rgba(251, 146, 60, 0.75);
+}
+
+.kbc-option-btn.correct {
+  background: linear-gradient(180deg, #22c55e 0%, #15803d 60%, #166534 100%);
+  border-color: #bbf7d0;
+  box-shadow: 0 0 28px rgba(34, 197, 94, 0.8);
+}
+
+.kbc-option-btn.wrong {
+  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+  border-color: #fecaca;
+}
+
+.kbc-opt-diamond {
+  color: var(--gold-bright);
+  font-weight: 900;
+  font-size: 1.1rem;
+  flex-shrink: 0;
+  letter-spacing: 0.5px;
+}
+
+/* Result & Speed Reveal Stage */
+.kbc-result-stage {
+  background: rgba(10, 9, 44, 0.9);
+  border: 2px solid var(--gold);
+  border-radius: 22px;
+  padding: 22px;
   margin-bottom: 14px;
+  text-align: center;
 }
-.result-emoji {
-  font-size: 3.1rem;
+
+.kbc-result-banner .result-emoji {
+  font-size: 3rem;
 }
-.correct-line {
+
+.kbc-correct-line {
   font-size: 1.15rem;
   font-weight: 800;
   color: #86efac;
+  margin: 6px 0 14px;
 }
-.fun-fact-box {
-  background: rgba(56, 189, 248, 0.13);
-  border: 1px solid rgba(56, 189, 248, 0.35);
+
+.kbc-breakdown-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+  text-align: left;
+}
+
+.breakdown-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(25, 20, 74, 0.85);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+}
+.breakdown-item.winner {
+  border-color: var(--gold-bright);
+  background: linear-gradient(90deg, rgba(246, 196, 83, 0.22), rgba(22, 163, 74, 0.25));
+}
+.breakdown-item.right {
+  border-color: rgba(34, 197, 94, 0.6);
+}
+.breakdown-item.wrong {
+  border-color: rgba(239, 68, 68, 0.45);
+  opacity: 0.85;
+}
+
+.kbc-fun-fact {
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.38);
   border-radius: 14px;
   padding: 12px 16px;
   margin: 12px auto 16px;
-  max-width: 680px;
+  max-width: 720px;
   line-height: 1.45;
+  color: #e0f2fe;
+}
+
+.kbc-gold-btn {
+  background: linear-gradient(135deg, #ffe082, #f59e0b);
+  color: #1f1200;
+  border-radius: 999px;
+  padding: 12px 26px;
+  box-shadow: 0 0 20px rgba(246, 196, 83, 0.45);
+}
+
+.kbc-reaction-bar {
+  position: relative;
+  z-index: 2;
+  background: rgba(11, 9, 44, 0.85);
 }
 
 .reaction-bar {
@@ -746,6 +979,10 @@ select:focus {
   max-width: 720px;
   margin: 0 auto;
 }
+.kbc-podium-card {
+  border: 2px solid var(--gold);
+  box-shadow: 0 0 50px rgba(246, 196, 83, 0.25);
+}
 .trophy-hero {
   font-size: 4rem;
 }
@@ -766,7 +1003,7 @@ select:focus {
 }
 .podium-row.rank-1 {
   border-color: var(--gold);
-  background: rgba(250, 204, 21, 0.14);
+  background: rgba(246, 196, 83, 0.16);
 }
 .awards-row {
   display: flex;
@@ -794,7 +1031,10 @@ select:focus {
 @media (max-width: 780px) {
   .profile-grid,
   .lobby-layout,
-  .options-grid {
+  .kbc-options-grid {
     grid-template-columns: 1fr;
+  }
+  .kbc-gold-line {
+    display: none;
   }
 }

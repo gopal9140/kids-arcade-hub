@@ -1,9 +1,9 @@
 const { selectQuestions } = require('./questions');
 
 const BOT_TIMING_BY_DIFFICULTY = {
-  easy: { minMs: 5200, maxMs: 9500, accuracy: 0.65 },
-  medium: { minMs: 2800, maxMs: 6200, accuracy: 0.82 },
-  smart: { minMs: 1400, maxMs: 3600, accuracy: 0.94 },
+  easy: { minMs: 8000, maxMs: 26000, accuracy: 0.65 },
+  medium: { minMs: 4000, maxMs: 16000, accuracy: 0.82 },
+  smart: { minMs: 1800, maxMs: 8500, accuracy: 0.94 },
 };
 
 class KbcGameEngine {
@@ -12,10 +12,10 @@ class KbcGameEngine {
     this.emit = emit;
     this.onGameFinished = onGameFinished;
 
-    this.getReadyMs = timingOverrides.getReadyMs ?? 2400;
+    this.getReadyMs = timingOverrides.getReadyMs ?? 2800;
     this.questionMs =
-      timingOverrides.questionMs ?? (Number(room.gameSettings?.secondsPerQuestion) || 15) * 1000;
-    this.roundResultMs = timingOverrides.roundResultMs ?? 4200;
+      timingOverrides.questionMs ?? (Number(room.gameSettings?.secondsPerQuestion) || 40) * 1000;
+    this.roundResultMs = timingOverrides.roundResultMs ?? 5500;
 
     const requestedRounds = Number(room.gameSettings?.rounds) || 10;
     this.questions = selectQuestions({
@@ -27,12 +27,11 @@ class KbcGameEngine {
     this.currentRoundIndex = -1;
     this.phase = 'idle'; // 'get_ready' | 'question' | 'round_result' | 'finished'
     this.questionStartedAt = 0;
-    this.lockedPlayerIds = new Set();
+    this.submissions = new Map(); // playerId -> { optionIndex, responseTimeMs, isCorrect }
     this.roundWinner = null;
     this.timers = new Set();
     this.destroyed = false;
 
-    // Initialize per-player KBC stats
     this.playerStats = new Map();
     for (const slot of this.room.slots) {
       if (slot.occupant) {
@@ -104,7 +103,7 @@ class KbcGameEngine {
     }
 
     this.phase = 'get_ready';
-    this.lockedPlayerIds.clear();
+    this.submissions.clear();
     this.roundWinner = null;
 
     const q = this.questions[this.currentRoundIndex];
@@ -124,6 +123,7 @@ class KbcGameEngine {
     this.clearAllTimers();
     this.phase = 'question';
     this.questionStartedAt = Date.now();
+    this.submissions.clear();
 
     const q = this.questions[this.currentRoundIndex];
     this.emit('kbc:question', {
@@ -139,23 +139,22 @@ class KbcGameEngine {
       scoreboard: this.getScoreboard(),
     });
 
-    // Schedule AI bot guesses
     for (const player of this.getActivePlayers()) {
       if (player.isBot) {
         this.scheduleBotAttempt(player, q);
       }
     }
 
-    // Question timeout
-    this.schedule(() => this.endRound({ reason: 'timeout' }), this.questionMs);
+    // Wait for the full question timer to finish before revealing & scoring
+    this.schedule(() => this.endRound(), this.questionMs);
   }
 
   scheduleBotAttempt(bot, question) {
     const profile = BOT_TIMING_BY_DIFFICULTY[bot.botDifficulty] || BOT_TIMING_BY_DIFFICULTY.medium;
-    const delay =
-      profile.minMs + Math.floor(Math.random() * Math.max(200, profile.maxMs - profile.minMs));
-
-    if (delay >= this.questionMs - 250) return;
+    const maxAllowed = Math.max(300, this.questionMs - 400);
+    const minClamped = Math.min(profile.minMs, maxAllowed * 0.35);
+    const maxClamped = Math.min(profile.maxMs, maxAllowed);
+    const delay = minClamped + Math.floor(Math.random() * Math.max(100, maxClamped - minClamped));
 
     this.schedule(() => {
       if (this.phase !== 'question') return;
@@ -176,89 +175,126 @@ class KbcGameEngine {
     if (!this.playerStats.has(playerId)) {
       return { accepted: false, reason: 'Player is not in this match.' };
     }
-    if (this.lockedPlayerIds.has(playerId)) {
-      return { accepted: false, reason: 'Already locked out for this question.' };
+    if (this.submissions.has(playerId)) {
+      return { accepted: false, reason: 'Answer already locked for this question.' };
     }
     if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex > 3) {
       return { accepted: false, reason: 'Invalid option.' };
     }
 
     const q = this.questions[this.currentRoundIndex];
+    const responseTimeMs = Math.max(20, Date.now() - this.questionStartedAt);
+    const isCorrect = optionIndex === q.correctIndex;
+
+    // Record answer secretly; reveal & award point only when timer finishes
+    this.submissions.set(playerId, {
+      optionIndex,
+      responseTimeMs,
+      isCorrect,
+    });
+
     const stats = this.playerStats.get(playerId);
-
-    if (optionIndex === q.correctIndex) {
-      const responseTimeMs = Math.max(50, Date.now() - this.questionStartedAt);
-
-      // Update winner stats; reset streaks for everyone else
-      for (const [id, pStats] of this.playerStats.entries()) {
-        if (id === playerId) {
-          pStats.score += 1;
-          pStats.streak += 1;
-          pStats.bestStreak = Math.max(pStats.bestStreak, pStats.streak);
-          pStats.fastestMs =
-            pStats.fastestMs === null ? responseTimeMs : Math.min(pStats.fastestMs, responseTimeMs);
-        } else {
-          pStats.streak = 0;
-        }
-      }
-
-      // Sync room slot score
-      const slot = this.room.slots.find((s) => s.occupant && s.occupant.id === playerId);
-      if (slot && slot.occupant) slot.occupant.score = stats.score;
-
-      this.roundWinner = {
-        id: stats.id,
-        name: stats.name,
-        avatar: stats.avatar,
-        isBot: stats.isBot,
-        responseTimeMs,
-      };
-
-      this.endRound({ reason: 'answered' });
-      return { accepted: true, correct: true, responseTimeMs };
-    }
-
-    // Wrong guess: lock this player out for the remainder of the question
-    this.lockedPlayerIds.add(playerId);
-    stats.wrongCount += 1;
-    stats.streak = 0;
-
-    this.emit('kbc:wrong_attempt', {
+    this.emit('kbc:player_locked', {
       playerId,
       playerName: stats.name,
       avatar: stats.avatar,
-      lockedPlayerIds: Array.from(this.lockedPlayerIds),
+      lockedPlayerIds: Array.from(this.submissions.keys()),
+      totalPlayers: this.getActivePlayers().length,
     });
 
-    const activePlayers = this.getActivePlayers();
-    const everyoneLocked = activePlayers.every((p) => this.lockedPlayerIds.has(p.id));
-    if (everyoneLocked) {
-      this.endRound({ reason: 'all_wrong' });
-    }
-
-    return { accepted: true, correct: false };
+    return { accepted: true, lockedOption: optionIndex, responseTimeMs };
   }
 
-  endRound({ reason }) {
+  endRound() {
     if (this.phase !== 'question') return;
     this.clearAllTimers();
     this.phase = 'round_result';
 
     const q = this.questions[this.currentRoundIndex];
-    if (!this.roundWinner) {
-      for (const pStats of this.playerStats.values()) {
-        pStats.streak = 0;
+
+    // Find the first player (lowest responseTimeMs) who submitted the correct answer
+    let fastestCorrectEntry = null;
+    for (const [playerId, sub] of this.submissions.entries()) {
+      if (sub.isCorrect) {
+        if (!fastestCorrectEntry || sub.responseTimeMs < fastestCorrectEntry.sub.responseTimeMs) {
+          fastestCorrectEntry = { playerId, sub };
+        }
       }
     }
+
+    const winnerId = fastestCorrectEntry ? fastestCorrectEntry.playerId : null;
+
+    // Update stats after round ends
+    for (const [playerId, pStats] of this.playerStats.entries()) {
+      const sub = this.submissions.get(playerId);
+      if (playerId === winnerId) {
+        pStats.score += 1;
+        pStats.streak += 1;
+        pStats.bestStreak = Math.max(pStats.bestStreak, pStats.streak);
+        pStats.fastestMs =
+          pStats.fastestMs === null
+            ? fastestCorrectEntry.sub.responseTimeMs
+            : Math.min(pStats.fastestMs, fastestCorrectEntry.sub.responseTimeMs);
+      } else {
+        pStats.streak = 0;
+        if (sub && !sub.isCorrect) {
+          pStats.wrongCount += 1;
+        }
+      }
+
+      const slot = this.room.slots.find((s) => s.occupant && s.occupant.id === playerId);
+      if (slot && slot.occupant) {
+        slot.occupant.score = pStats.score;
+      }
+    }
+
+    if (winnerId) {
+      const wStats = this.playerStats.get(winnerId);
+      this.roundWinner = {
+        id: wStats.id,
+        name: wStats.name,
+        avatar: wStats.avatar,
+        isBot: wStats.isBot,
+        responseTimeMs: fastestCorrectEntry.sub.responseTimeMs,
+      };
+    } else {
+      this.roundWinner = null;
+    }
+
+    // Build per-player reveal list sorted by: correct first -> fastest time -> unsubmitted
+    const roundSubmissions = this.getActivePlayers()
+      .map((player) => {
+        const sub = this.submissions.get(player.id);
+        return {
+          id: player.id,
+          name: player.name,
+          avatar: player.avatar,
+          isBot: player.isBot,
+          optionIndex: sub ? sub.optionIndex : null,
+          responseTimeMs: sub ? sub.responseTimeMs : null,
+          isCorrect: sub ? sub.isCorrect : false,
+          isWinner: player.id === winnerId,
+        };
+      })
+      .sort((a, b) => {
+        if (a.isWinner !== b.isWinner) return a.isWinner ? -1 : 1;
+        if (a.isCorrect !== b.isCorrect) return a.isCorrect ? -1 : 1;
+        if (a.responseTimeMs !== null && b.responseTimeMs !== null) {
+          return a.responseTimeMs - b.responseTimeMs;
+        }
+        if (a.responseTimeMs !== null) return -1;
+        if (b.responseTimeMs !== null) return 1;
+        return a.name.localeCompare(b.name);
+      });
 
     this.emit('kbc:round_result', {
       roundNumber: this.currentRoundIndex + 1,
       totalRounds: this.questions.length,
-      reason, // 'answered' | 'timeout' | 'all_wrong'
       correctIndex: q.correctIndex,
       correctOption: q.options[q.correctIndex],
       funFact: q.funFact,
       winner: this.roundWinner,
+      roundSubmissions,
       nextDelayMs: this.roundResultMs,
       scoreboard: this.getScoreboard(),
     });
@@ -278,12 +314,14 @@ class KbcGameEngine {
     this.room.status = 'finished';
 
     const scoreboard = this.getScoreboard();
-    const fastestPlayer = [...scoreboard]
-      .filter((p) => p.fastestMs !== null)
-      .sort((a, b) => a.fastestMs - b.fastestMs)[0] || null;
-    const streakPlayer = [...scoreboard]
-      .filter((p) => p.bestStreak > 0)
-      .sort((a, b) => b.bestStreak - a.bestStreak)[0] || null;
+    const fastestPlayer =
+      [...scoreboard]
+        .filter((p) => p.fastestMs !== null)
+        .sort((a, b) => a.fastestMs - b.fastestMs)[0] || null;
+    const streakPlayer =
+      [...scoreboard]
+        .filter((p) => p.bestStreak > 0)
+        .sort((a, b) => b.bestStreak - a.bestStreak)[0] || null;
 
     this.emit('kbc:game_over', {
       scoreboard,

@@ -20,7 +20,7 @@ const GAMES = {
       difficulty: 'mixed', // 'easy' | 'medium' | 'mixed'
       category: 'all', // 'all' | 'animals' | 'space' | 'math' | 'gk'
       rounds: 10,
-      secondsPerQuestion: 15,
+      secondsPerQuestion: 40,
     },
   },
   chor_sipahi: {
