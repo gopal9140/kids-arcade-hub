@@ -36,10 +36,11 @@ const GAMES = {
     maxPlayers: 4,
     supportsSinglePlayer: true, // via 3 AI bots filling slots
     supportsBots: true,
-    implemented: false,
-    branchHint: 'Branch: game/raja-mantri-chor-sipahi (Coming Next)',
+    implemented: true,
+    branchHint: 'Branch: game/raja-mantri-chor-sipahi',
     defaultSettings: {
       rounds: 5,
+      guessSeconds: 20,
     },
   },
   tiktak: {

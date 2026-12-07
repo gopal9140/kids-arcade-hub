@@ -1130,6 +1130,157 @@ select:focus {
   font-size: 0.85rem;
 }
 
+/* ===================================================
+   RAJA MANTRI CHOR SIPAHI ROYAL COURT
+   =================================================== */
+.cs-arena {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cs-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.timer-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  max-width: 320px;
+  min-width: 190px;
+}
+.timer-bar-bg {
+  flex: 1;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.timer-bar-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #22c55e, #facc15, #ef4444);
+  transition: width 0.1s linear;
+}
+.timer-text {
+  font-weight: 900;
+  min-width: 40px;
+  text-align: right;
+}
+
+.cs-secret-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  border: 2px solid rgba(246, 196, 83, 0.55);
+  background: linear-gradient(90deg, rgba(88, 28, 135, 0.45), rgba(30, 27, 75, 0.9));
+}
+.cs-chit-pill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cs-chit-icon {
+  font-size: 2.3rem;
+}
+.cs-chit-title {
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: var(--gold-bright);
+}
+
+.cs-status-banner {
+  text-align: center;
+  padding: 12px 18px;
+  border-radius: 999px;
+  background: rgba(246, 196, 83, 0.15);
+  border: 1.5px solid rgba(246, 196, 83, 0.45);
+  color: #fef08a;
+  font-weight: 800;
+  font-size: 1.02rem;
+}
+
+.cs-court-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.cs-seat-card {
+  background: rgba(17, 15, 48, 0.94);
+  border: 2px solid var(--border);
+  border-radius: 20px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  position: relative;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.cs-seat-card.is-me {
+  border-color: var(--secondary);
+}
+.cs-seat-card.role-raja {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 22px rgba(246, 196, 83, 0.35);
+}
+.cs-seat-card.role-mantri {
+  border-color: #a855f7;
+}
+.cs-seat-card.role-chor {
+  border-color: #ef4444;
+  background: rgba(127, 29, 29, 0.35);
+}
+.cs-seat-card.role-sipahi {
+  border-color: #22c55e;
+}
+
+.cs-seat-avatar {
+  font-size: 2.4rem;
+}
+.cs-chit-paper {
+  width: 100%;
+  padding: 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #272060, #16113b);
+  border: 1.5px dashed rgba(246, 196, 83, 0.5);
+  font-weight: 800;
+}
+.cs-chit-paper.dealing {
+  animation: pulseChit 0.65s infinite alternate;
+}
+@keyframes pulseChit {
+  from { transform: rotate(-2deg) scale(0.98); }
+  to { transform: rotate(2deg) scale(1.02); }
+}
+
+.cs-bluff-bubble {
+  background: #0ea5e9;
+  color: #fff;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.cs-result-box {
+  text-align: center;
+  border: 2px solid var(--gold);
+}
+.cs-result-box h3 {
+  margin: 0 0 6px;
+}
+
 /* Podium */
 .podium-card {
   text-align: center;
