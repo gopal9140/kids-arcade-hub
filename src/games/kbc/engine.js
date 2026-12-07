@@ -15,11 +15,11 @@ class KbcGameEngine {
     this.emit = emit;
     this.onGameFinished = onGameFinished;
 
-    this.getReadyMs = timingOverrides.getReadyMs ?? 2400;
-    this.readingFallbackMs = timingOverrides.readingFallbackMs ?? 16000;
+    this.getReadyFallbackMs = timingOverrides.getReadyMs ?? 12000;
+    this.readingFallbackMs = timingOverrides.readingFallbackMs ?? 26000;
     this.questionMs =
       timingOverrides.questionMs ?? (Number(room.gameSettings?.secondsPerQuestion) || 15) * 1000;
-    this.roundResultMs = timingOverrides.roundResultMs ?? 7200;
+    this.roundResultFallbackMs = timingOverrides.roundResultMs ?? 18000;
     this.language = room.gameSettings?.language || 'both';
 
     const requestedRounds = Number(room.gameSettings?.rounds) || 16;
@@ -134,18 +134,26 @@ class KbcGameEngine {
       isMilestone: q.isMilestone,
       language: this.language,
       ladder: this.ladder,
-      delayMs: this.getReadyMs,
+      delayMs: this.getReadyFallbackMs,
       scoreboard: this.getScoreboard(),
     });
 
-    this.schedule(() => this.presentQuestion(), this.getReadyMs);
+    // Wait for host speech + 2s pause (kbc:ready_done) or fallback
+    this.schedule(() => this.presentQuestion(), this.getReadyFallbackMs);
+  }
+
+  signalReadyDone() {
+    if (this.phase === 'get_ready') {
+      this.presentQuestion();
+    }
   }
 
   /**
-   * Phase 1: Present the question on screen while Host reads it calmly in Hindi + English.
-   * Timer does NOT start until reading finishes (kbc:start_clock) or readingFallbackMs elapses.
+   * Phase 1: Present the question on screen while Host reads it calmly in English + Hindi.
+   * Timer does NOT start until reading finishes + 2s pause (kbc:start_clock) or readingFallbackMs.
    */
   presentQuestion() {
+    if (this.phase !== 'get_ready') return;
     this.clearAllTimers();
     this.phase = 'reading';
     this.submissions.clear();
@@ -164,6 +172,7 @@ class KbcGameEngine {
       ladder: this.ladder,
       question: q.question,
       questionHi: q.questionHi,
+      questionHinglish: q.questionHinglish,
       options: q.options,
       optionsHi: q.optionsHi,
       timeLimitMs: this.questionMs,
@@ -356,11 +365,17 @@ class KbcGameEngine {
       funFactHi: q.funFactHi,
       winner: this.roundWinner,
       roundSubmissions,
-      nextDelayMs: this.roundResultMs,
+      nextDelayMs: this.roundResultFallbackMs,
       scoreboard: this.getScoreboard(),
     });
 
-    this.schedule(() => this.nextRound(), this.roundResultMs);
+    this.schedule(() => this.nextRound(), this.roundResultFallbackMs);
+  }
+
+  signalResultDone() {
+    if (this.phase === 'round_result') {
+      this.nextRound();
+    }
   }
 
   advanceNow() {

@@ -75,7 +75,7 @@ test('Real-time Socket.IO sync waits for kbc:start_clock after reading and award
   const [q1A, q1B] = await Promise.all([q1Promise1, q1Promise2]);
   assert.equal(q1A.id, q1B.id);
   assert.equal(q1A.clockRunning, false);
-  assert.ok(q1A.questionHi && q1A.optionsHi.length === 4);
+  assert.ok(q1A.questionHi && q1A.questionHinglish && q1A.optionsHi.length === 4);
   assert.equal(q1A.correctIndex, undefined);
 
   // Host signals question reading completed -> clock starts on all clients

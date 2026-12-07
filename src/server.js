@@ -245,12 +245,28 @@ function createAppServer({ port = Number(process.env.PORT) || 3000, timingOverri
       if (typeof ack === 'function') ack(res);
     });
 
+    socket.on('kbc:ready_done', (payload = {}) => {
+      const room = roomManager.getRoomBySocket(socket.id);
+      if (!room || room.hostId !== socket.id || !room.activeEngine) return;
+      const expectedRound = Number(payload.roundNumber);
+      if (expectedRound && room.activeEngine.currentRoundIndex + 1 !== expectedRound) return;
+      room.activeEngine.signalReadyDone();
+    });
+
     socket.on('kbc:start_clock', (payload = {}) => {
       const room = roomManager.getRoomBySocket(socket.id);
       if (!room || room.hostId !== socket.id || !room.activeEngine) return;
       const expectedRound = Number(payload.roundNumber);
       if (expectedRound && room.activeEngine.currentRoundIndex + 1 !== expectedRound) return;
       room.activeEngine.startClock();
+    });
+
+    socket.on('kbc:result_done', (payload = {}) => {
+      const room = roomManager.getRoomBySocket(socket.id);
+      if (!room || room.hostId !== socket.id || !room.activeEngine) return;
+      const expectedRound = Number(payload.roundNumber);
+      if (expectedRound && room.activeEngine.currentRoundIndex + 1 !== expectedRound) return;
+      room.activeEngine.signalResultDone();
     });
 
     socket.on('kbc:next', () => {

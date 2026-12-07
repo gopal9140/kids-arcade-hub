@@ -43,6 +43,7 @@ test('KBC uses 15s timer, bilingual questions, and ₹1,000 -> ₹7 Crore progre
     assert.equal(q.options.length, 4, `English options missing on ${q.id}`);
     assert.equal(q.optionsHi.length, 4, `Hindi options missing on ${q.id}`);
     assert.ok(q.questionHi && q.questionHi.length > 3, `Hindi question missing on ${q.id}`);
+    assert.ok(q.questionHinglish && q.questionHinglish.length > 3, `Hinglish missing on ${q.id}`);
     assert.ok(q.funFactHi && q.funFactHi.length > 3, `Hindi funFact missing on ${q.id}`);
   }
 
@@ -101,8 +102,10 @@ test('KbcGameEngine holds clock until reading completes, then awards ₹ prize a
   assert.equal(res1.winner.prizeWon, 1000);
   assert.equal(res1.scoreboard.find((p) => p.id === 'p2').score, 1000);
 
-  // Q2 is ₹7 Crore
-  const q2 = await bus.waitFor('kbc:question');
+  // Host signals result speech + 2s pause finished -> Q2 starts
+  const q2Wait = bus.waitFor('kbc:question');
+  engine.signalResultDone();
+  const q2 = await q2Wait;
   assert.equal(q2.prizeAmount, 70000000);
   const clock2Wait = bus.waitFor('kbc:clock_start');
   engine.startClock();
@@ -117,6 +120,33 @@ test('KbcGameEngine holds clock until reading completes, then awards ₹ prize a
   assert.equal(gameOverEvt.winner.id, 'p1');
   assert.equal(gameOverEvt.winner.score, 70000000);
   assert.equal(gameOverEvt.winner.prizeLabel, '₹7 Crore');
+
+  engine.destroy();
+});
+
+test('Solo KBC mode has zero AI bots and climbs ladder cleanly', async () => {
+  const rm = new RoomManager();
+  const { room } = rm.createRoom({ socketId: 'solo1', playerName: 'Aarav', gameId: 'kbc' });
+  room.gameSettings.rounds = 2;
+
+  const bus = createEventWaiter();
+  const engine = new KbcGameEngine({
+    room,
+    emit: bus.emit,
+    timingOverrides: { getReadyMs: 10, readingFallbackMs: 200, questionMs: 80, roundResultMs: 20 },
+  });
+
+  assert.equal(engine.getActivePlayers().length, 1);
+  const q1Wait = bus.waitFor('kbc:question');
+  engine.start();
+  await q1Wait;
+  engine.startClock();
+
+  const res1Wait = bus.waitFor('kbc:round_result');
+  engine.submitAnswer('solo1', engine.questions[0].correctIndex);
+  const res1 = await res1Wait;
+  assert.equal(res1.roundSubmissions.length, 1, 'Only solo player should be in submissions');
+  assert.equal(res1.scoreboard[0].score, 1000);
 
   engine.destroy();
 });

@@ -96,6 +96,17 @@ const els = {
   confettiCanvas: document.getElementById('confettiCanvas'),
 };
 
+function formatRupeesSafe(amount, fallbackLabel) {
+  if (fallbackLabel) return fallbackLabel;
+  const num = Number(amount) || 0;
+  if (num >= 10000000) {
+    const cr = num / 10000000;
+    return `₹${Number.isInteger(cr) ? cr : cr.toFixed(1)} Crore`;
+  }
+  if (num > 0) return `₹${num.toLocaleString('en-IN')}`;
+  return '₹1,000';
+}
+
 function showToast(message, isError = false) {
   els.toastBanner.textContent = message;
   els.toastBanner.className = `toast ${isError ? 'error' : ''}`;
@@ -316,14 +327,17 @@ function renderLobby() {
   }
 
   const occupiedCount = room.slots.filter((s) => s.occupant !== null).length;
+  const botCount = room.slots.filter((s) => s.occupant && s.occupant.isBot).length;
   els.startGameBtn.classList.toggle('hidden', !host);
   els.startGameBtn.disabled = !room.canStart;
   if (host) {
-    els.startGameBtn.textContent = `🚀 Start ${meta.title} (${occupiedCount} ${
-      occupiedCount === 1 ? 'Player' : 'Players'
-    })`;
+    const modeNote =
+      occupiedCount === 1 ? 'Solo Mode — No Bots' : `${occupiedCount} Players (${botCount} AI)`;
+    els.startGameBtn.textContent = `🚀 Start ${meta.title} (${modeNote})`;
     els.startStatusText.textContent = room.canStart
-      ? 'Ready! Start now or wait for more friends.'
+      ? occupiedCount === 1
+        ? 'Solo mode ready! Only you will play and answer.'
+        : 'Ready! Start now or wait for more friends.'
       : room.startReason;
   } else {
     els.startStatusText.textContent = `Waiting for host to start ${meta.title}...`;
@@ -489,6 +503,7 @@ function connectSocket() {
     if (room.status === 'lobby') {
       clearTimers();
       window.soundFX.stopSuspenseMusic();
+      window.soundFX.stopVoice();
       setHostSpeaking(false);
       renderLobby();
       showScreen('lobby');
@@ -524,6 +539,7 @@ function connectSocket() {
     }
   });
 
+  // Phase 0: Speak "Agla sawaal [Prize] ke liye!" completely -> pause 2s -> emit kbc:ready_done
   socket.on('kbc:get_ready', (data) => {
     clearTimers();
     window.soundFX.stopSuspenseMusic();
@@ -532,35 +548,51 @@ function connectSocket() {
     state.latestLockedIds = new Set();
     showScreen('kbc');
 
+    const prizeLabel = formatRupeesSafe(data.prizeAmount, data.prizeLabel);
+    const spokenPrize = window.soundFX.prizeToSpeech(data.prizeAmount, prizeLabel);
+
     els.kbcRoundBadge.textContent = `Q ${data.roundNumber} / ${data.totalRounds}`;
-    els.kbcPrizeBadge.textContent = data.prizeLabel;
-    els.kbcCatBadge.textContent = data.category.toUpperCase();
-    els.kbcDiffBadge.textContent = data.difficulty.toUpperCase();
+    els.kbcPrizeBadge.textContent = prizeLabel;
+    els.kbcCatBadge.textContent = (data.category || 'GK').toUpperCase();
+    els.kbcDiffBadge.textContent = (data.difficulty || 'EASY').toUpperCase();
     setClockDisplay(1, 1);
     els.kbcTimerText.textContent = String(state.room?.gameSettings?.secondsPerQuestion || 15);
 
     renderLadder(data.ladder, data.roundNumber);
     renderScoreboard(data.scoreboard);
-    els.kbcReadyPrize.textContent = `Sawaal #${data.roundNumber} — ${data.prizeLabel} ke liye!`;
+    els.kbcReadyPrize.textContent = `Sawaal #${data.roundNumber} — ${prizeLabel} ke liye!`;
     els.kbcReadyTitle.textContent =
       data.difficulty === 'expert'
         ? '🔥 Jackpot Sawaal! Taiyaar Ho Jaiye!'
-        : `Get Ready for ${data.prizeLabel}!`;
-    els.kbcHostStatus.textContent = `Namaskar! Agla sawaal ${data.prizeLabel} ke liye...`;
+        : `Get Ready for ${prizeLabel}!`;
+    els.kbcHostStatus.textContent = `Namaskar! Agla sawaal ${prizeLabel} ke liye...`;
     els.kbcReadyPanel.classList.remove('hidden');
     els.kbcQuestionPanel.classList.add('hidden');
     els.kbcResultPanel.classList.add('hidden');
 
     setHostSpeaking(true);
     window.soundFX.playQuestionIntro();
-    window.soundFX.speak(`Agla sawaal ${data.prizeLabel} ke liye!`, {
-      lang: 'hi-IN',
-      rate: 0.86,
-      pitch: 0.68,
-    });
+    window.soundFX.speakSequence(
+      [
+        {
+          text: `अगला सवाल, ${prizeLabel} के लिए! तैयार हो जाइए।`,
+          hinglishText: `Agla sawaal, ${spokenPrize} ke liye! Taiyaar ho jaiye.`,
+          lang: 'hi-IN',
+          rate: 0.84,
+          pitch: 0.65,
+        },
+      ],
+      () => {
+        setHostSpeaking(false);
+        if (isHost()) {
+          state.socket.emit('kbc:ready_done', { roundNumber: data.roundNumber });
+        }
+      },
+      { pauseAfterMs: 2000, mutedWaitMs: 2000, safetyMs: 11000 }
+    );
   });
 
-  // Phase 1: Display question & read calmly in Hindi & English BEFORE clock starts
+  // Phase 1: Display question -> speak English THEN Hindi -> pause 2s -> emit kbc:start_clock
   socket.on('kbc:question', (data) => {
     clearTimers();
     state.clockRunning = false;
@@ -569,10 +601,12 @@ function connectSocket() {
     showScreen('kbc');
 
     const lang = data.language || 'both';
+    const prizeLabel = formatRupeesSafe(data.prizeAmount, data.prizeLabel);
+
     els.kbcRoundBadge.textContent = `Q ${data.roundNumber} / ${data.totalRounds}`;
-    els.kbcPrizeBadge.textContent = data.prizeLabel;
-    els.kbcCatBadge.textContent = data.category.toUpperCase();
-    els.kbcDiffBadge.textContent = data.difficulty.toUpperCase();
+    els.kbcPrizeBadge.textContent = prizeLabel;
+    els.kbcCatBadge.textContent = (data.category || 'GK').toUpperCase();
+    els.kbcDiffBadge.textContent = (data.difficulty || 'EASY').toUpperCase();
     setClockDisplay(1, 1);
     els.kbcTimerText.textContent = String(Math.round(data.timeLimitMs / 1000));
 
@@ -584,7 +618,7 @@ function connectSocket() {
     els.kbcQuestionPanel.classList.remove('hidden');
     els.kbcLockStatusBanner.classList.add('hidden');
     els.kbcHostStatus.textContent =
-      'Host sawaal padh rahe hain (Hindi & English)... Clock will start right after!';
+      'Host sawaal padh rahe hain (English & Hindi)... Clock will start 2 seconds after reading!';
 
     if (lang === 'hi') {
       els.kbcQuestionText.textContent = data.questionHi;
@@ -605,7 +639,7 @@ function connectSocket() {
       btn.type = 'button';
       btn.className = 'kbc-option-btn';
       btn.dataset.optionIndex = String(idx);
-      btn.disabled = true; // Enabled once kbc:clock_start fires after reading!
+      btn.disabled = true;
 
       let optionBodyHtml = '';
       if (lang === 'hi') {
@@ -629,7 +663,7 @@ function connectSocket() {
         state.socket.emit('kbc:answer', { optionIndex: idx }, (res) => {
           if (res && res.accepted) {
             state.myLockedOption = idx;
-            btn.classList.add('locked-choice'); // Turns bright Yellow!
+            btn.classList.add('locked-choice');
             els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((b) => {
               b.disabled = true;
             });
@@ -640,9 +674,9 @@ function connectSocket() {
             setHostSpeaking(true);
             window.soundFX.playLock();
             window.soundFX.speak(`Option ${LETTERS[idx]}, lock kiya jaaye!`, {
-              lang: 'hi-IN',
-              rate: 0.86,
-              pitch: 0.68,
+              lang: 'en-IN',
+              rate: 0.85,
+              pitch: 0.65,
             });
           }
         });
@@ -650,31 +684,47 @@ function connectSocket() {
       els.kbcOptionsGrid.appendChild(btn);
     });
 
-    // Calm, unhurried Hindi + English narration, then host notifies server to start clock
+    // Speak English FIRST, then Hindi AFTER English, then pause 2s before starting 15s clock!
     const speechItems = [];
     if (lang === 'hi') {
-      speechItems.push({ text: data.questionHi, lang: 'hi-IN', rate: 0.85, pitch: 0.68 });
+      speechItems.push({
+        text: data.questionHi,
+        hinglishText: data.questionHinglish,
+        lang: 'hi-IN',
+        rate: 0.83,
+        pitch: 0.65,
+      });
     } else if (lang === 'en') {
-      speechItems.push({ text: data.question, lang: 'en-IN', rate: 0.87, pitch: 0.68 });
+      speechItems.push({ text: data.question, lang: 'en-IN', rate: 0.85, pitch: 0.65 });
     } else {
-      speechItems.push({ text: data.questionHi, lang: 'hi-IN', rate: 0.85, pitch: 0.68 });
-      speechItems.push({ text: data.question, lang: 'en-IN', rate: 0.87, pitch: 0.68 });
+      speechItems.push({ text: data.question, lang: 'en-IN', rate: 0.85, pitch: 0.65 });
+      speechItems.push({
+        text: data.questionHi,
+        hinglishText: data.questionHinglish,
+        lang: 'hi-IN',
+        rate: 0.83,
+        pitch: 0.65,
+      });
     }
 
     setHostSpeaking(true);
-    window.soundFX.speakSequence(speechItems, () => {
-      setHostSpeaking(false);
-      if (isHost() && !state.clockRunning) {
-        state.socket.emit('kbc:start_clock', { roundNumber: data.roundNumber });
-      }
-    });
+    window.soundFX.speakSequence(
+      speechItems,
+      () => {
+        setHostSpeaking(false);
+        if (isHost() && !state.clockRunning) {
+          state.socket.emit('kbc:start_clock', { roundNumber: data.roundNumber });
+        }
+      },
+      { pauseAfterMs: 2000, mutedWaitMs: 2000, safetyMs: 25000 }
+    );
   });
 
-  // Phase 2: Host finished reading -> start 15s countdown & unlock A/B/C/D buttons
+  // Phase 2: 2s pause after narration done -> 15s clock begins & A/B/C/D unlock!
   socket.on('kbc:clock_start', (data) => {
     state.clockRunning = true;
     setHostSpeaking(false);
-    els.kbcHostStatus.textContent = '⏱️ Samay shuru hota hai ab! Pick your answer!';
+    els.kbcHostStatus.textContent = '⏱️ Samay shuru hota hai ab! Lock your answer!';
     els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
       btn.disabled = false;
     });
@@ -687,7 +737,7 @@ function connectSocket() {
     renderScoreboard(state.latestScoreboard, state.latestLockedIds);
   });
 
-  // Phase 3: Time ended -> keep question & options visible, ask Computer Mahashay, then turn Green/Red!
+  // Phase 3: Ask Computer Mahashay -> reveal Green/Red -> speak Sahi/Galat jawaab -> pause 2s -> emit result_done
   socket.on('kbc:round_result', (data) => {
     clearTimers();
     state.clockRunning = false;
@@ -710,114 +760,138 @@ function connectSocket() {
 
     setHostSpeaking(true);
     window.soundFX.playDrumroll();
-    window.soundFX.speak('Samay samapt! Computer mahashay, batayein iska sahi jawaab kya hai?', {
-      lang: 'hi-IN',
-      rate: 0.85,
-      pitch: 0.68,
-    });
 
-    state.revealTimeout = setTimeout(() => {
-      renderScoreboard(data.scoreboard, new Set());
-      const lang = data.language || 'both';
-      const ansText =
-        lang === 'hi'
-          ? data.correctOptionHi
-          : lang === 'en' || data.correctOption === data.correctOptionHi
-          ? data.correctOption
-          : `${data.correctOption} (${data.correctOptionHi})`;
+    window.soundFX.speakSequence(
+      [
+        {
+          text: 'Samay samapt! Computer mahashay, batayein iska sahi jawaab kya hai?',
+          lang: 'en-IN',
+          rate: 0.85,
+          pitch: 0.65,
+        },
+      ],
+      () => {
+        renderScoreboard(data.scoreboard, new Set());
+        const lang = data.language || 'both';
+        const prizeLabel = formatRupeesSafe(data.prizeAmount, data.prizeLabel);
+        const ansText =
+          lang === 'hi'
+            ? data.correctOptionHi
+            : lang === 'en' || data.correctOption === data.correctOptionHi
+            ? data.correctOption
+            : `${data.correctOption} (${data.correctOptionHi})`;
 
-      // Turn real answer GREEN and user's wrong yellow-locked option RED right on the option board!
-      els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
-        const idx = Number(btn.dataset.optionIndex);
-        btn.classList.remove('locked-choice');
-        if (idx === data.correctIndex) {
-          btn.classList.add('correct');
-        } else if (state.myLockedOption === idx) {
-          btn.classList.add('wrong');
+        // Reveal Green/Red directly on A/B/C/D boxes
+        els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
+          const idx = Number(btn.dataset.optionIndex);
+          btn.classList.remove('locked-choice');
+          if (idx === data.correctIndex) {
+            btn.classList.add('correct');
+          } else if (state.myLockedOption === idx) {
+            btn.classList.add('wrong');
+          }
+        });
+
+        els.kbcCorrectAnswerLine.textContent = `Sahi Jawaab: Option ${LETTERS[data.correctIndex]} — ${ansText}`;
+
+        const iLocked = state.myLockedOption !== null;
+        const iWasCorrect = iLocked && state.myLockedOption === data.correctIndex;
+        let revealSpeechItem = null;
+
+        if (iLocked && !iWasCorrect) {
+          els.kbcResultEmoji.textContent = '😔';
+          els.kbcHostStatus.textContent = `Galat jawaab! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}!`;
+          els.kbcResultHeadline.textContent = data.winner
+            ? `Galat Jawaab! ${data.winner.name} answered right first & won ${data.winner.prizeWonLabel}!`
+            : `Galat Jawaab! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}.`;
+          window.soundFX.playWrong();
+          revealSpeechItem = {
+            text: `Galat jawaab! Afsos, sahi jawaab hai Option ${LETTERS[data.correctIndex]}, ${data.correctOption}.`,
+            lang: 'en-IN',
+            rate: 0.85,
+            pitch: 0.63,
+          };
+        } else if (data.winner) {
+          const sec = (data.winner.responseTimeMs / 1000).toFixed(2);
+          const isMe = data.winner.id === state.playerId;
+          const spokenWon = window.soundFX.prizeToSpeech(data.winner.prizeWon, data.winner.prizeWonLabel);
+          els.kbcResultEmoji.textContent = isMe ? '🥳' : data.winner.avatar;
+          els.kbcHostStatus.textContent = isMe
+            ? `Sahi Jawaab! Wah! Adbhut! Aapne jeete ${data.winner.prizeWonLabel}!`
+            : `Sahi Jawaab! ${data.winner.name} ne jeete ${data.winner.prizeWonLabel}!`;
+          els.kbcResultHeadline.textContent = isMe
+            ? `SAHI JAWAAB! You won ${data.winner.prizeWonLabel} in ${sec}s! 🎉`
+            : `SAHI JAWAAB! ${data.winner.name} answered first (${sec}s) & won ${data.winner.prizeWonLabel}!`;
+
+          window.soundFX.playCorrect();
+          if (isMe) launchConfetti();
+          revealSpeechItem = {
+            text: `Sahi jawaab! Wah! Adbhut! ${data.winner.name} ne jeete ${spokenWon}!`,
+            lang: 'en-IN',
+            rate: 0.94,
+            pitch: 0.78,
+          };
+        } else {
+          els.kbcResultEmoji.textContent = '⏰';
+          els.kbcHostStatus.textContent = `Galat jawaab! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}!`;
+          els.kbcResultHeadline.textContent = `Samay Samapt! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}.`;
+          window.soundFX.playWrong();
+          revealSpeechItem = {
+            text: `Galat jawaab! Kisi ne sahi jawaab nahi diya. Sahi jawaab hai Option ${LETTERS[data.correctIndex]}, ${data.correctOption}.`,
+            lang: 'en-IN',
+            rate: 0.85,
+            pitch: 0.63,
+          };
         }
-      });
 
-      els.kbcCorrectAnswerLine.textContent = `Sahi Jawaab: Option ${LETTERS[data.correctIndex]} — ${ansText}`;
+        els.kbcRoundBreakdown.innerHTML = '';
+        (data.roundSubmissions || []).forEach((sub) => {
+          const item = document.createElement('div');
+          const cls = sub.isWinner ? 'winner' : sub.isCorrect ? 'right' : 'wrong';
+          item.className = `breakdown-item ${cls}`;
 
-      const iLocked = state.myLockedOption !== null;
-      const iWasCorrect = iLocked && state.myLockedOption === data.correctIndex;
+          const pickedText =
+            sub.optionIndex !== null
+              ? `Option ${LETTERS[sub.optionIndex]} in ${(sub.responseTimeMs / 1000).toFixed(2)}s`
+              : 'No answer';
+          const statusBadge = sub.isWinner
+            ? `<span class="badge badge-gold">🏆 +${prizeLabel}</span>`
+            : sub.isCorrect
+            ? '<span class="badge badge-green">✔ Sahi (Slower)</span>'
+            : '<span class="badge badge-purple">✖ Galat</span>';
 
-      if (iLocked && !iWasCorrect) {
-        // User picked wrong option -> say "Galat jawaab!" & show real answer in green
-        els.kbcResultEmoji.textContent = '😔';
-        els.kbcHostStatus.textContent = `Galat jawaab! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}!`;
-        els.kbcResultHeadline.textContent = data.winner
-          ? `Galat Jawaab! ${data.winner.name} answered right first & won ${data.winner.prizeWonLabel}!`
-          : `Galat Jawaab! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}.`;
-        window.soundFX.playWrong();
-        window.soundFX.speak(
-          `Galat jawaab! Afsos, sahi jawaab hai Option ${LETTERS[data.correctIndex]}, ${ansText}.`,
-          { lang: 'hi-IN', rate: 0.86, pitch: 0.65 }
+          item.innerHTML = `
+            <div>
+              <strong>${sub.avatar} ${escapeHtml(sub.name)}</strong>
+              <div class="muted" style="font-size:0.82rem">${pickedText}</div>
+            </div>
+            ${statusBadge}
+          `;
+          els.kbcRoundBreakdown.appendChild(item);
+        });
+
+        const factText =
+          lang === 'hi'
+            ? data.funFactHi
+            : lang === 'en'
+            ? data.funFact
+            : `${data.funFact} | ${data.funFactHi}`;
+        els.kbcFunFact.textContent = `💡 ${factText}`;
+        els.kbcNextBtn.classList.toggle('hidden', !isHost());
+
+        window.soundFX.speakSequence(
+          [revealSpeechItem],
+          () => {
+            setHostSpeaking(false);
+            if (isHost()) {
+              state.socket.emit('kbc:result_done', { roundNumber: data.roundNumber });
+            }
+          },
+          { pauseAfterMs: 2000, mutedWaitMs: 2500, safetyMs: 12000 }
         );
-      } else if (data.winner) {
-        const sec = (data.winner.responseTimeMs / 1000).toFixed(2);
-        const isMe = data.winner.id === state.playerId;
-        els.kbcResultEmoji.textContent = isMe ? '🥳' : data.winner.avatar;
-        els.kbcHostStatus.textContent = isMe
-          ? `Sahi Jawaab! Wah! Adbhut! Aapne jeete ${data.winner.prizeWonLabel}!`
-          : `Sahi Jawaab! ${data.winner.name} ne jeete ${data.winner.prizeWonLabel}!`;
-        els.kbcResultHeadline.textContent = isMe
-          ? `SAHI JAWAAB! You won ${data.winner.prizeWonLabel} in ${sec}s! 🎉`
-          : `SAHI JAWAAB! ${data.winner.name} answered first (${sec}s) & won ${data.winner.prizeWonLabel}!`;
-
-        window.soundFX.playCorrect();
-        if (isMe) launchConfetti();
-        window.soundFX.speak(
-          `Sahi jawaab! Wah! Adbhut! ${data.winner.name} ne sabse pehle jawaab diya aur jeete ${data.winner.prizeWonLabel}!`,
-          { lang: 'hi-IN', rate: 0.96, pitch: 0.78 }
-        );
-      } else {
-        els.kbcResultEmoji.textContent = '⏰';
-        els.kbcHostStatus.textContent = `Galat jawaab! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}!`;
-        els.kbcResultHeadline.textContent = `Samay Samapt! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}.`;
-        window.soundFX.playWrong();
-        window.soundFX.speak(
-          `Galat jawaab! Kisi ne sahi jawaab nahi diya. Sahi jawaab hai Option ${LETTERS[data.correctIndex]}, ${ansText}.`,
-          { lang: 'hi-IN', rate: 0.86, pitch: 0.65 }
-        );
-      }
-
-      els.kbcRoundBreakdown.innerHTML = '';
-      (data.roundSubmissions || []).forEach((sub) => {
-        const item = document.createElement('div');
-        const cls = sub.isWinner ? 'winner' : sub.isCorrect ? 'right' : 'wrong';
-        item.className = `breakdown-item ${cls}`;
-
-        const pickedText =
-          sub.optionIndex !== null
-            ? `Option ${LETTERS[sub.optionIndex]} in ${(sub.responseTimeMs / 1000).toFixed(2)}s`
-            : 'No answer';
-        const statusBadge = sub.isWinner
-          ? `<span class="badge badge-gold">🏆 +${data.prizeLabel}</span>`
-          : sub.isCorrect
-          ? '<span class="badge badge-green">✔ Sahi (Slower)</span>'
-          : '<span class="badge badge-purple">✖ Galat</span>';
-
-        item.innerHTML = `
-          <div>
-            <strong>${sub.avatar} ${escapeHtml(sub.name)}</strong>
-            <div class="muted" style="font-size:0.82rem">${pickedText}</div>
-          </div>
-          ${statusBadge}
-        `;
-        els.kbcRoundBreakdown.appendChild(item);
-      });
-
-      const factText =
-        lang === 'hi'
-          ? data.funFactHi
-          : lang === 'en'
-          ? data.funFact
-          : `${data.funFact} | ${data.funFactHi}`;
-      els.kbcFunFact.textContent = `💡 ${factText}`;
-      els.kbcNextBtn.classList.toggle('hidden', !isHost());
-      setTimeout(() => setHostSpeaking(false), 2600);
-    }, 1700);
+      },
+      { pauseAfterMs: 350, mutedWaitMs: 1200, safetyMs: 7000 }
+    );
   });
 
   socket.on('kbc:game_over', (data) => {
@@ -836,9 +910,10 @@ function connectSocket() {
         : 'Final KBC Winnings & Awards (Target: ₹7 Crore)';
 
     if (winner) {
+      const spokenTotal = window.soundFX.prizeToSpeech(winner.score, winner.prizeLabel);
       window.soundFX.speak(
-        `Badhaai ho ${winner.name}! Aapne is khel mein jeete hain ${winner.prizeLabel}!`,
-        { lang: 'hi-IN', rate: 0.92, pitch: 0.74 }
+        `Badhaai ho ${winner.name}! Aapne is khel mein jeete hain ${spokenTotal}!`,
+        { lang: 'en-IN', rate: 0.9, pitch: 0.72 }
       );
     }
 

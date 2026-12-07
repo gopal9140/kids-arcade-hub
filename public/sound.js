@@ -1,7 +1,8 @@
 /**
- * KBC-inspired Web Audio sound engine + Deep Baritone Host Voice (Hindi + English).
- * Supports sequential Hindi + English question narration with completion callback
- * so the 15-second clock begins only AFTER the host finishes reading.
+ * KBC-inspired Web Audio sound engine + Deep Baritone Host Voice (English + Hindi).
+ * Ensures Chrome/Edge never garbage-collects active utterances, supports Hinglish
+ * fallback when no hi-IN OS voice pack is installed, and guarantees a clean pause
+ * after speech finishes before moving to the next phase.
  */
 class SoundFX {
   constructor() {
@@ -13,6 +14,7 @@ class SoundFX {
     this.musicStep = 0;
     this.voices = [];
     this.sequenceId = 0;
+    this._activeUtterances = [];
 
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const refreshVoices = () => {
@@ -181,48 +183,75 @@ class SoundFX {
     this.tone(1318.5, 0.52, 'triangle', 0.52, 0.22);
   }
 
-  pickHeavyVoice(lang = 'hi-IN') {
-    const voices =
-      this.voices.length > 0
-        ? this.voices
-        : typeof window !== 'undefined' && 'speechSynthesis' in window
-        ? window.speechSynthesis.getVoices() || []
-        : [];
+  prizeToSpeech(amount, label) {
+    const num = Number(amount) || 0;
+    if (num >= 10000000) {
+      const cr = num / 10000000;
+      const clean = Number.isInteger(cr) ? String(cr) : cr.toFixed(1).replace(/\.0$/, '');
+      return `${clean} crore rupaye`;
+    }
+    if (num >= 100000) {
+      const lakh = Math.floor(num / 100000);
+      const remHazar = Math.floor((num % 100000) / 1000);
+      return remHazar > 0 ? `${lakh} lakh ${remHazar} hazar rupaye` : `${lakh} lakh rupaye`;
+    }
+    if (num >= 1000) {
+      return `${Math.floor(num / 1000)} hazar rupaye`;
+    }
+    if (label) {
+      return String(label).replace('₹', '') + ' rupaye';
+    }
+    return 'agle padav';
+  }
 
+  getVoiceList() {
+    if (this.voices.length > 0) return this.voices;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      this.voices = window.speechSynthesis.getVoices() || [];
+    }
+    return this.voices;
+  }
+
+  hasHindiVoice() {
+    return this.getVoiceList().some((v) => v.lang && v.lang.toLowerCase().startsWith('hi'));
+  }
+
+  pickHeavyVoice(lang = 'hi-IN') {
+    const voices = this.getVoiceList();
     const lower = lang.toLowerCase();
     const isMaleHint = (v) =>
-      /madhur|hemant|prabhat|ravi|male|daniel|david|george|mark|google हिन्दी/i.test(v.name || '');
+      /madhur|hemant|prabhat|ravi|male|daniel|david|george|mark|richard|google हिन्दी/i.test(
+        v.name || ''
+      );
 
     if (lower.startsWith('hi')) {
       const hiVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('hi'));
       const maleHi = hiVoices.find(isMaleHint);
-      if (maleHi) return maleHi;
-      if (hiVoices[0]) return hiVoices[0];
+      if (maleHi) return { voice: maleHi, isHindi: true };
+      if (hiVoices[0]) return { voice: hiVoices[0], isHindi: true };
     }
 
     const enInVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('en-in'));
     const maleEnIn = enInVoices.find(isMaleHint);
-    if (maleEnIn) return maleEnIn;
-    if (enInVoices[0]) return enInVoices[0];
+    if (maleEnIn) return { voice: maleEnIn, isHindi: false };
+    if (enInVoices[0]) return { voice: enInVoices[0], isHindi: false };
 
     const enVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('en'));
-    return enVoices.find(isMaleHint) || enVoices[0] || null;
+    return { voice: enVoices.find(isMaleHint) || enVoices[0] || null, isHindi: false };
   }
 
-  /**
-   * Speaks a single utterance in a deep, measured baritone voice.
-   */
-  speak(text, { lang = 'hi-IN', rate = 0.87, pitch = 0.68, queue = false } = {}) {
+  speak(text, { lang = 'hi-IN', rate = 0.84, pitch = 0.65, queue = false } = {}) {
     if (this.muted || !this.voiceEnabled) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
     try {
       if (!queue) {
         this.sequenceId += 1;
+        this._activeUtterances = [];
         window.speechSynthesis.cancel();
       }
       const utter = new SpeechSynthesisUtterance(text);
-      const voice = this.pickHeavyVoice(lang);
+      const { voice } = this.pickHeavyVoice(lang);
       if (voice) {
         utter.voice = voice;
         utter.lang = voice.lang;
@@ -231,7 +260,12 @@ class SoundFX {
       }
       utter.rate = rate;
       utter.pitch = pitch;
-      utter.volume = 0.98;
+      utter.volume = 1.0;
+
+      this._activeUtterances.push(utter);
+      utter.onend = () => {
+        this._activeUtterances = this._activeUtterances.filter((u) => u !== utter);
+      };
       window.speechSynthesis.speak(utter);
     } catch {
       // Ignore speech errors
@@ -239,10 +273,14 @@ class SoundFX {
   }
 
   /**
-   * Speaks a sequence of utterances (e.g. Hindi then English question) at a calm,
-   * unhurried pace, and calls onDone() once the last utterance finishes.
+   * Speaks utterances sequentially at a calm, unhurried pace, then pauses `pauseAfterMs`
+   * before invoking `onDone`. Automatically uses `hinglishText` when no `hi-IN` voice is installed.
    */
-  speakSequence(items, onDone) {
+  speakSequence(
+    items,
+    onDone,
+    { pauseAfterMs = 2000, mutedWaitMs = 2200, safetyMs = 24000 } = {}
+  ) {
     const mySeqId = ++this.sequenceId;
 
     if (
@@ -255,11 +293,12 @@ class SoundFX {
     ) {
       setTimeout(() => {
         if (mySeqId === this.sequenceId && typeof onDone === 'function') onDone();
-      }, 2200);
+      }, mutedWaitMs);
       return;
     }
 
     try {
+      this._activeUtterances = [];
       window.speechSynthesis.cancel();
     } catch {
       // Ignore
@@ -267,44 +306,74 @@ class SoundFX {
 
     let idx = 0;
     let finished = false;
-    const finishOnce = () => {
+    let pauseTid = null;
+
+    const completeNow = () => {
       if (finished) return;
       finished = true;
       clearTimeout(safetyTid);
+      clearTimeout(pauseTid);
       if (mySeqId === this.sequenceId && typeof onDone === 'function') {
         onDone();
       }
     };
 
-    // Safety timeout in case browser speech engine stalls
-    const safetyTid = setTimeout(finishOnce, 14500);
+    const schedulePauseAndDone = () => {
+      if (finished || mySeqId !== this.sequenceId) return;
+      pauseTid = setTimeout(completeNow, pauseAfterMs);
+    };
+
+    const safetyTid = setTimeout(completeNow, safetyMs);
 
     const speakNext = () => {
-      if (mySeqId !== this.sequenceId) return;
+      if (finished || mySeqId !== this.sequenceId) return;
       if (idx >= items.length) {
-        finishOnce();
+        schedulePauseAndDone();
         return;
       }
       const item = items[idx++];
-      if (!item || !item.text) {
+      if (!item) {
+        speakNext();
+        return;
+      }
+
+      const targetLang = item.lang || 'en-IN';
+      const { voice, isHindi } = this.pickHeavyVoice(targetLang);
+
+      // Crucial fix: if target is Hindi but OS lacks a Hindi voice, speak Hinglish so it isn't skipped!
+      const spokenText =
+        targetLang.toLowerCase().startsWith('hi') && !isHindi && item.hinglishText
+          ? item.hinglishText
+          : item.text;
+
+      if (!spokenText) {
         speakNext();
         return;
       }
 
       try {
-        const utter = new SpeechSynthesisUtterance(item.text);
-        const voice = this.pickHeavyVoice(item.lang || 'hi-IN');
+        const utter = new SpeechSynthesisUtterance(spokenText);
         if (voice) {
           utter.voice = voice;
           utter.lang = voice.lang;
         } else {
-          utter.lang = item.lang || 'hi-IN';
+          utter.lang = isHindi ? 'hi-IN' : 'en-IN';
         }
-        utter.rate = item.rate ?? 0.86;
-        utter.pitch = item.pitch ?? 0.68;
-        utter.volume = 0.98;
-        utter.onend = () => speakNext();
-        utter.onerror = () => speakNext();
+        utter.rate = item.rate ?? 0.84;
+        utter.pitch = item.pitch ?? 0.65;
+        utter.volume = 1.0;
+
+        this._activeUtterances.push(utter);
+        utter.onend = () => {
+          this._activeUtterances = this._activeUtterances.filter((u) => u !== utter);
+          // Slight natural breath between English and Hindi sentences
+          setTimeout(speakNext, 350);
+        };
+        utter.onerror = () => {
+          this._activeUtterances = this._activeUtterances.filter((u) => u !== utter);
+          speakNext();
+        };
+
         window.speechSynthesis.speak(utter);
       } catch {
         speakNext();
@@ -316,6 +385,7 @@ class SoundFX {
 
   stopVoice() {
     this.sequenceId += 1;
+    this._activeUtterances = [];
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
