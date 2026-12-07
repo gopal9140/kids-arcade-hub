@@ -72,6 +72,7 @@
               <label for="quickBotsCount">AI Bots:</label>
               <select id="quickBotsCount">
                 <option value="0" selected>0 (Solo — Only Me, No Bots)</option>
+                <option value="local">2 Players (Same Device Pass &amp; Play)</option>
                 <option value="1">1 AI Bot</option>
                 <option value="3">3 AI Bots</option>
                 <option value="5">5 AI Bots</option>
@@ -138,6 +139,9 @@
                   <option value="medium" selected>Medium AI</option>
                   <option value="smart">Smart AI</option>
                 </select>
+                <button id="addLocalPlayerBtn" class="btn btn-pill btn-accent hidden" type="button">
+                  🤝 Same-Device P2
+                </button>
                 <button id="fillBotsBtn" class="btn btn-pill btn-secondary" type="button">
                   🤖 Fill Empty Slots
                 </button>
@@ -213,12 +217,51 @@
                     <option value="10">10 Rounds</option>
                   </select>
                 </label>
+                  <label>
+                    Guess Timer
+                    <select id="csSettingSeconds">
+                      <option value="15">15 seconds</option>
+                      <option value="20" selected>20 seconds</option>
+                      <option value="30">30 seconds</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+            <div class="card hidden" id="ttSymbolCard">
+              <h3>🎭 Reserve Your Mark (✕ or ◯)</h3>
+              <p class="muted" style="font-size:0.84rem;margin:4px 0 10px">
+                Choose your mark — once picked by a person, it stays reserved for them!
+              </p>
+              <div class="tt-symbol-picker">
+                <button id="ttReserveXBtn" class="tt-reserve-btn is-x" type="button">
+                  <span class="tt-res-mark">✕</span>
+                  <span id="ttReserveXStatus" class="tt-res-status">Tap to Reserve</span>
+                </button>
+                <button id="ttReserveOBtn" class="tt-reserve-btn is-o" type="button">
+                  <span class="tt-res-mark">◯</span>
+                  <span id="ttReserveOStatus" class="tt-res-status">Tap to Reserve</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="card hidden" id="tiktakSettingsCard">
+              <h3>⚡ Tik Tak Toe Settings</h3>
+              <div class="settings-form">
                 <label>
-                  Guess Timer
-                  <select id="csSettingSeconds">
-                    <option value="15">15 seconds</option>
-                    <option value="20" selected>20 seconds</option>
-                    <option value="30">30 seconds</option>
+                  Match Series
+                  <select id="ttSettingRounds">
+                    <option value="1">1 Quick Round</option>
+                    <option value="3" selected>Best of 3 Rounds</option>
+                    <option value="5">Best of 5 Rounds</option>
+                  </select>
+                </label>
+                <label>
+                  Turn Timer
+                  <select id="ttSettingSeconds">
+                    <option value="15" selected>15 seconds</option>
+                    <option value="25">25 seconds</option>
+                    <option value="0">Off (Unlimited)</option>
                   </select>
                 </label>
               </div>
@@ -425,6 +468,45 @@
         <div class="cs-bluff-bar card">
           <span class="muted" style="font-size:0.84rem;font-weight:700">💬 Send Clue / Bluff:</span>
           <div id="csBluffButtons" class="cs-bluff-grid"></div>
+        </div>
+      </section>
+
+      <!-- SCREEN 3C: TIK TAK TOE 1v1 ARENA (RESPONSIVE 2-PLAYER) -->
+      <section id="tiktakScreen" class="screen hidden tt-arena">
+        <div class="tt-header card">
+          <div>
+            <div class="kbc-show-title">⚡ TIK TAK TOE</div>
+            <div class="kbc-meta-badges">
+              <span id="ttRoundBadge" class="kbc-tag">Round 1 / 3</span>
+              <span id="ttModeBadge" class="kbc-tag kbc-prize-tag">🎯 CLASSIC 3×3</span>
+            </div>
+          </div>
+          <div id="ttTimerWrap" class="timer-wrap">
+            <div class="timer-bar-bg">
+              <div id="ttTimerBar" class="timer-bar-fill"></div>
+            </div>
+            <span id="ttTimerText" class="timer-text">15s</span>
+          </div>
+        </div>
+
+        <div class="tt-versus-row">
+          <div id="ttPlayerXCard" class="tt-player-card is-x"></div>
+          <div id="ttVsPill" class="tt-vs-pill">VS</div>
+          <div id="ttPlayerOCard" class="tt-player-card is-o"></div>
+        </div>
+
+        <div id="ttStatusBanner" class="tt-status-banner">Get ready!</div>
+
+        <div class="tt-board-wrap card">
+          <div id="ttBoard" class="tt-board" role="grid" aria-label="Tik Tak Toe Board"></div>
+        </div>
+
+        <div id="ttRoundResultBox" class="card cs-result-box hidden">
+          <h3 id="ttResultHeadline">Round Result</h3>
+          <p id="ttResultSub" class="muted"></p>
+          <button id="ttNextRoundBtn" class="btn btn-primary btn-lg hidden" type="button">
+            Next Round ➡️
+          </button>
         </div>
       </section>
 

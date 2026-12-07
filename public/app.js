@@ -17,6 +17,9 @@ const state = {
   csBluffsByPlayer: new Map(),
   csLatestScoreboard: [],
   csPhaseState: null,
+  ttTimerInterval: null,
+  ttLastTickSec: null,
+  ttState: null,
   timerInterval: null,
   revealTimeout: null,
   lastTickSec: null,
@@ -32,6 +35,7 @@ const els = {
   lobbyScreen: document.getElementById('lobbyScreen'),
   kbcScreen: document.getElementById('kbcScreen'),
   chorSipahiScreen: document.getElementById('chorSipahiScreen'),
+  tiktakScreen: document.getElementById('tiktakScreen'),
   podiumScreen: document.getElementById('podiumScreen'),
   toastBanner: document.getElementById('toastBanner'),
   voiceToggleBtn: document.getElementById('voiceToggleBtn'),
@@ -55,13 +59,22 @@ const els = {
   copyCodeBtn: document.getElementById('copyCodeBtn'),
   botToolbar: document.getElementById('botToolbar'),
   lobbyBotDiff: document.getElementById('lobbyBotDiff'),
+  addLocalPlayerBtn: document.getElementById('addLocalPlayerBtn'),
   fillBotsBtn: document.getElementById('fillBotsBtn'),
   slotsGrid: document.getElementById('slotsGrid'),
   lobbyGameSwitcher: document.getElementById('lobbyGameSwitcher'),
   kbcSettingsCard: document.getElementById('kbcSettingsCard'),
   chorSipahiSettingsCard: document.getElementById('chorSipahiSettingsCard'),
+  ttSymbolCard: document.getElementById('ttSymbolCard'),
+  ttReserveXBtn: document.getElementById('ttReserveXBtn'),
+  ttReserveXStatus: document.getElementById('ttReserveXStatus'),
+  ttReserveOBtn: document.getElementById('ttReserveOBtn'),
+  ttReserveOStatus: document.getElementById('ttReserveOStatus'),
+  tiktakSettingsCard: document.getElementById('tiktakSettingsCard'),
   csSettingRounds: document.getElementById('csSettingRounds'),
   csSettingSeconds: document.getElementById('csSettingSeconds'),
+  ttSettingRounds: document.getElementById('ttSettingRounds'),
+  ttSettingSeconds: document.getElementById('ttSettingSeconds'),
   settingLanguage: document.getElementById('settingLanguage'),
   settingDifficulty: document.getElementById('settingDifficulty'),
   settingCategory: document.getElementById('settingCategory'),
@@ -117,6 +130,21 @@ const els = {
   csNextRoundBtn: document.getElementById('csNextRoundBtn'),
   csBluffButtons: document.getElementById('csBluffButtons'),
 
+  ttRoundBadge: document.getElementById('ttRoundBadge'),
+  ttModeBadge: document.getElementById('ttModeBadge'),
+  ttTimerWrap: document.getElementById('ttTimerWrap'),
+  ttTimerBar: document.getElementById('ttTimerBar'),
+  ttTimerText: document.getElementById('ttTimerText'),
+  ttPlayerXCard: document.getElementById('ttPlayerXCard'),
+  ttPlayerOCard: document.getElementById('ttPlayerOCard'),
+  ttVsPill: document.getElementById('ttVsPill'),
+  ttStatusBanner: document.getElementById('ttStatusBanner'),
+  ttBoard: document.getElementById('ttBoard'),
+  ttRoundResultBox: document.getElementById('ttRoundResultBox'),
+  ttResultHeadline: document.getElementById('ttResultHeadline'),
+  ttResultSub: document.getElementById('ttResultSub'),
+  ttNextRoundBtn: document.getElementById('ttNextRoundBtn'),
+
   podiumTitle: document.getElementById('podiumTitle'),
   podiumSubtitle: document.getElementById('podiumSubtitle'),
   podiumStandings: document.getElementById('podiumStandings'),
@@ -162,6 +190,10 @@ function clearTimers() {
     clearInterval(state.csTimerInterval);
     state.csTimerInterval = null;
   }
+  if (state.ttTimerInterval) {
+    clearInterval(state.ttTimerInterval);
+    state.ttTimerInterval = null;
+  }
   if (state.revealTimeout) {
     clearTimeout(state.revealTimeout);
     state.revealTimeout = null;
@@ -177,6 +209,7 @@ function showScreen(name) {
   els.lobbyScreen.classList.toggle('hidden', name !== 'lobby');
   els.kbcScreen.classList.toggle('hidden', name !== 'kbc');
   els.chorSipahiScreen.classList.toggle('hidden', name !== 'chor_sipahi');
+  els.tiktakScreen.classList.toggle('hidden', name !== 'tiktak');
   els.podiumScreen.classList.toggle('hidden', name !== 'podium');
   els.leaveRoomBtn.classList.toggle('hidden', name === 'home');
   if (name !== 'kbc') {
@@ -258,6 +291,8 @@ function renderHomeGameMenu() {
       state.selectedHomeGameId = game.id;
       if (game.id === 'chor_sipahi') {
         els.quickBotsCount.value = '3';
+      } else if (game.id === 'tiktak') {
+        els.quickBotsCount.value = 'local';
       } else if (game.id === 'kbc') {
         els.quickBotsCount.value = '0';
       }
@@ -281,9 +316,42 @@ function renderLobby() {
   els.lobbySubtitle.textContent = meta.description;
   els.lobbyRoomCode.textContent = room.code;
 
+  const hasEmptySlot = room.slots.some((s) => s.occupant === null);
   els.botToolbar.classList.toggle('hidden', !host);
+  els.addLocalPlayerBtn.classList.toggle(
+    'hidden',
+    !host || room.selectedGameId !== 'tiktak' || !hasEmptySlot
+  );
   els.kbcSettingsCard.classList.toggle('hidden', room.selectedGameId !== 'kbc');
   els.chorSipahiSettingsCard.classList.toggle('hidden', room.selectedGameId !== 'chor_sipahi');
+  els.ttSymbolCard.classList.toggle('hidden', room.selectedGameId !== 'tiktak');
+  els.tiktakSettingsCard.classList.toggle('hidden', room.selectedGameId !== 'tiktak');
+
+  if (room.selectedGameId === 'tiktak') {
+    const occupants = room.slots.map((s) => s.occupant).filter(Boolean);
+    const renderReserveBtn = (sym, btnEl, statusEl) => {
+      const holder = occupants.find((o) => o.symbol === sym);
+      const isMe = Boolean(holder && holder.id === state.playerId);
+      const isOtherPerson = Boolean(holder && !isMe && !holder.isBot && !holder.isLocal);
+      const isAutoCompanion = Boolean(holder && (holder.isBot || holder.isLocal));
+
+      btnEl.classList.toggle('reserved-me', isMe);
+      btnEl.classList.toggle('reserved-other', isOtherPerson);
+      btnEl.disabled = isOtherPerson;
+
+      if (isMe) {
+        statusEl.textContent = '✓ Reserved by You (Tap to clear)';
+      } else if (isOtherPerson) {
+        statusEl.textContent = `🔒 Reserved by ${holder.name}`;
+      } else if (isAutoCompanion) {
+        statusEl.textContent = `${holder.name} (${sym === 'X' ? '✕' : '◯'}) — Tap to take`;
+      } else {
+        statusEl.textContent = `Tap to Reserve ${sym === 'X' ? '✕' : '◯'}`;
+      }
+    };
+    renderReserveBtn('X', els.ttReserveXBtn, els.ttReserveXStatus);
+    renderReserveBtn('O', els.ttReserveOBtn, els.ttReserveOStatus);
+  }
 
   if (room.selectedGameId === 'kbc' && room.gameSettings) {
     els.settingLanguage.value = room.gameSettings.language || 'both';
@@ -296,6 +364,12 @@ function renderLobby() {
     els.csSettingRounds.value = String(room.gameSettings.rounds || 5);
     els.csSettingSeconds.value = String(room.gameSettings.guessSeconds || 20);
   }
+  if (room.selectedGameId === 'tiktak' && room.gameSettings) {
+    els.ttSettingRounds.value = String(room.gameSettings.rounds || 3);
+    els.ttSettingSeconds.value = String(
+      room.gameSettings.turnSeconds === 0 ? 0 : room.gameSettings.turnSeconds || 15
+    );
+  }
   [
     els.settingLanguage,
     els.settingDifficulty,
@@ -304,6 +378,8 @@ function renderLobby() {
     els.settingSeconds,
     els.csSettingRounds,
     els.csSettingSeconds,
+    els.ttSettingRounds,
+    els.ttSettingSeconds,
   ].forEach((el) => {
     el.disabled = !host;
   });
@@ -324,7 +400,15 @@ function renderLobby() {
         ? '<span class="badge badge-gold">👑 Host</span>'
         : occ.isBot
         ? `<span class="badge badge-purple">🤖 AI (${occ.botDifficulty})</span>`
+        : occ.isLocal
+        ? '<span class="badge badge-green">🤝 Same Device</span>'
         : '<span class="badge badge-info">Player</span>';
+      const symTag =
+        room.selectedGameId === 'tiktak' && occ.symbol
+          ? `<span class="badge ${occ.symbol === 'X' ? 'badge-gold' : 'badge-info'}">${
+              occ.symbol === 'X' ? '✕ X' : '◯ O'
+            }</span>`
+          : '';
 
       card.innerHTML = `
         <div class="slot-top">
@@ -332,7 +416,7 @@ function renderLobby() {
             <span class="slot-avatar">${occ.avatar}</span>
             <div>
               <div class="slot-name">${escapeHtml(occ.name)}${isMe ? ' (You)' : ''}</div>
-              <div class="slot-tags">${roleTag}</div>
+              <div class="slot-tags">${roleTag} ${symTag}</div>
             </div>
           </div>
           ${removeBtnHtml}
@@ -728,6 +812,172 @@ function launchConfetti() {
     }
   }
   requestAnimationFrame(tick);
+}
+
+function startTtTimer(timeLimitMs, startedAt) {
+  if (state.ttTimerInterval) {
+    clearInterval(state.ttTimerInterval);
+    state.ttTimerInterval = null;
+  }
+  state.ttLastTickSec = null;
+  if (!timeLimitMs || timeLimitMs <= 0) {
+    els.ttTimerBar.style.width = '100%';
+    els.ttTimerText.textContent = '♾️';
+    return;
+  }
+  const update = () => {
+    const remaining = Math.max(0, timeLimitMs - (Date.now() - startedAt));
+    const pct = Math.max(0, Math.min(100, (remaining / timeLimitMs) * 100));
+    const sec = Math.max(0, Math.ceil(remaining / 1000));
+    els.ttTimerBar.style.width = `${pct}%`;
+    els.ttTimerText.textContent = `${sec}s`;
+
+    if (sec > 0 && sec <= 5 && sec !== state.ttLastTickSec) {
+      state.ttLastTickSec = sec;
+      window.soundFX.playClockTick(sec);
+    }
+
+    if (remaining <= 0 && state.ttTimerInterval) {
+      clearInterval(state.ttTimerInterval);
+      state.ttTimerInterval = null;
+    }
+  };
+  update();
+  state.ttTimerInterval = setInterval(update, 100);
+}
+
+function renderTikTakPlayerCard(cardEl, player, isActive, sym) {
+  if (!cardEl) return;
+  if (!player) {
+    cardEl.innerHTML = '';
+    return;
+  }
+  const isMe = player.id === state.playerId;
+  const subParts = [];
+  if (isMe) subParts.push('You');
+  else if (player.isBot) subParts.push('AI Bot');
+  else if (player.isLocal) subParts.push('Same Device');
+  else subParts.push('Online');
+  if (isActive) {
+    subParts.push('<span class="tt-turn-chip">Turn</span>');
+  }
+
+  cardEl.className = `tt-player-card ${sym === 'X' ? 'is-x' : 'is-o'} ${isActive ? 'is-active' : ''}`;
+  cardEl.innerHTML = `
+    <div class="tt-player-meta">
+      <span class="tt-player-avatar">${player.avatar}</span>
+      <div style="min-width:0">
+        <div class="tt-player-name">${escapeHtml(player.name)}</div>
+        <div class="tt-player-sub">${subParts.join(' • ')}</div>
+      </div>
+    </div>
+    <div class="tt-sym-score">
+      <div class="tt-sym-badge ${sym === 'X' ? 'x' : 'o'}">${sym === 'X' ? '✕' : '◯'}</div>
+      <div class="tt-score-num">⭐ ${player.score}</div>
+    </div>
+  `;
+}
+
+function renderTikTakScreen(tt) {
+  if (!tt) return;
+  state.ttState = tt;
+
+  els.ttRoundBadge.textContent = `Round ${tt.roundNumber} / ${tt.totalRounds}`;
+  els.ttModeBadge.textContent = '🎯 CLASSIC 3×3';
+
+  const playerX = (tt.players || []).find((p) => p.symbol === 'X') || tt.players?.[0];
+  const playerO = (tt.players || []).find((p) => p.symbol === 'O') || tt.players?.[1];
+  const xActive = tt.phase === 'playing' && tt.currentTurnSymbol === 'X';
+  const oActive = tt.phase === 'playing' && tt.currentTurnSymbol === 'O';
+
+  renderTikTakPlayerCard(els.ttPlayerXCard, playerX, xActive, 'X');
+  renderTikTakPlayerCard(els.ttPlayerOCard, playerO, oActive, 'O');
+
+  const activePlayer = (tt.players || []).find((p) => p.id === tt.currentTurnPlayerId);
+  const canIClick =
+    tt.phase === 'playing' &&
+    activePlayer &&
+    (activePlayer.id === state.playerId || (activePlayer.isLocal && isHost()));
+
+  if (tt.phase === 'playing') {
+    els.ttRoundResultBox.classList.add('hidden');
+    if (activePlayer) {
+      els.ttStatusBanner.textContent = canIClick
+        ? `🎯 ${activePlayer.isLocal ? activePlayer.name + "'s" : 'Your'} turn! Place ${
+            activePlayer.symbol === 'X' ? '✕' : '◯'
+          }`
+        : `⏳ Waiting for ${activePlayer.name} (${activePlayer.symbol === 'X' ? '✕' : '◯'})...`;
+    }
+    els.ttVsPill.textContent = activePlayer?.symbol === 'X' ? '◀ X' : 'O ▶';
+  } else if (tt.phase === 'round_result') {
+    if (state.ttTimerInterval) {
+      clearInterval(state.ttTimerInterval);
+      state.ttTimerInterval = null;
+    }
+    els.ttVsPill.textContent = '★';
+    els.ttRoundResultBox.classList.remove('hidden');
+    els.ttNextRoundBtn.classList.toggle('hidden', !isHost());
+    els.ttNextRoundBtn.textContent =
+      tt.roundNumber >= tt.totalRounds ? 'View Winner 🏆' : 'Next Round ➡️';
+
+    if (tt.roundWinnerId) {
+      const w = tt.players.find((p) => p.id === tt.roundWinnerId);
+      els.ttStatusBanner.textContent = `🎉 ${w?.avatar || ''} ${w?.name || 'Winner'} won Round ${tt.roundNumber}!`;
+      els.ttResultHeadline.textContent = `🎉 ${w?.name || 'Winner'} Wins Round ${tt.roundNumber} (+1 pt)!`;
+      els.ttResultSub.textContent = `${playerX?.name}: ${playerX?.score || 0}  •  ${playerO?.name}: ${playerO?.score || 0}`;
+    } else {
+      const nextMsg =
+        tt.roundNumber < tt.totalRounds
+          ? `Round ${tt.roundNumber + 1} starting with an empty board...`
+          : 'Final round ended in a tie!';
+      els.ttStatusBanner.textContent = `🤝 Round ${tt.roundNumber} Tie! ${nextMsg}`;
+      els.ttResultHeadline.textContent = `🤝 Round ${tt.roundNumber} Tied!`;
+      els.ttResultSub.textContent = `${nextMsg} (${playerX?.name}: ${playerX?.score || 0} • ${playerO?.name}: ${playerO?.score || 0})`;
+    }
+  }
+
+  const winSet = new Set(tt.winningLine || []);
+  const justPlacedIdx = tt.lastMove ? tt.lastMove.cellIndex : null;
+  const ghostChar = activePlayer?.symbol === 'X' ? '✕' : '◯';
+
+  els.ttBoard.innerHTML = '';
+  for (let i = 0; i < 9; i++) {
+    const val = tt.board[i];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.cell = String(i);
+    const isWin = winSet.has(i);
+    const isJustPlaced = justPlacedIdx === i;
+
+    btn.className = [
+      'tt-cell',
+      val === 'X' ? 'sym-x' : val === 'O' ? 'sym-o' : '',
+      isJustPlaced ? 'just-placed' : '',
+      isWin ? 'win-cell' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    btn.disabled = !canIClick || val !== null;
+    btn.setAttribute('aria-label', `Cell ${i + 1}${val ? `, ${val}` : ', empty'}`);
+
+    if (val) {
+      btn.innerHTML = `<span class="tt-mark">${val === 'X' ? '✕' : '◯'}</span>`;
+    } else if (canIClick) {
+      btn.innerHTML = `<span class="tt-ghost-mark">${ghostChar}</span>`;
+    }
+
+    btn.addEventListener('click', () => {
+      if (!canIClick || val !== null) return;
+      state.socket.emit('tt:move', { cellIndex: i }, (res) => {
+        if (res && !res.accepted && res.reason) {
+          showToast(res.reason, true);
+        }
+      });
+    });
+
+    els.ttBoard.appendChild(btn);
+  }
 }
 
 function escapeHtml(str) {
@@ -1527,6 +1777,72 @@ function connectSocket() {
     els.backToLobbyBtn.classList.toggle('hidden', !host);
     els.waitingHostNote.classList.toggle('hidden', host);
   });
+
+  // ================= TIK TAK TOE EVENTS =================
+  socket.on('tt:state', (data) => {
+    const prevMoveCount = state.ttState ? state.ttState.moveCount : -1;
+    const prevPhase = state.ttState ? state.ttState.phase : null;
+    showScreen('tiktak');
+    renderTikTakScreen(data);
+
+    if (data.phase === 'playing') {
+      if (data.moveCount > prevMoveCount && data.moveCount > 0) {
+        window.soundFX.playPop();
+      }
+      startTtTimer(data.turnLimitMs, data.turnStartedAt);
+    } else if (data.phase === 'round_result' && prevPhase !== 'round_result') {
+      if (data.roundWinnerId) {
+        window.soundFX.playCorrect();
+        launchConfetti();
+      } else {
+        window.soundFX.playWrong();
+      }
+    }
+  });
+
+  socket.on('tt:game_over', (data) => {
+    clearTimers();
+    showScreen('podium');
+    window.soundFX.playFanfare();
+    launchConfetti();
+
+    const winner = data.winner;
+    els.podiumTitle.textContent = data.isTie
+      ? '🤝 Tied Series! Great Battle!'
+      : winner
+      ? `${winner.avatar} ${winner.name} Wins Tik Tak Toe!`
+      : 'Match Complete!';
+    els.podiumSubtitle.textContent = `⚡ Tik Tak Toe (Classic 3×3) — ${data.roundsPlayed} Round(s)`;
+
+    els.podiumStandings.innerHTML = '';
+    (data.scoreboard || []).forEach((p, idx) => {
+      const medal = idx === 0 ? '🥇' : '🥈';
+      const row = document.createElement('div');
+      row.className = `podium-row ${idx === 0 && !data.isTie ? 'rank-1' : ''}`;
+      row.innerHTML = `
+        <div class="inline-controls">
+          <span style="font-size:1.35rem">${medal}</span>
+          <span style="font-size:1.4rem">${p.avatar}</span>
+          <strong>${escapeHtml(p.name)} (${p.symbol === 'X' ? '✕' : '◯'})</strong>
+        </div>
+        <div class="inline-controls">
+          <span class="badge badge-gold">⭐ ${p.score} Win(s)</span>
+        </div>
+      `;
+      els.podiumStandings.appendChild(row);
+    });
+
+    els.podiumAwards.innerHTML = '';
+    const chip = document.createElement('span');
+    chip.className = 'badge badge-info';
+    chip.textContent = '🎯 Classic 3×3 Rules';
+    els.podiumAwards.appendChild(chip);
+
+    const host = isHost();
+    els.playAgainBtn.classList.toggle('hidden', !host);
+    els.backToLobbyBtn.classList.toggle('hidden', !host);
+    els.waitingHostNote.classList.toggle('hidden', host);
+  });
 }
 
 function bindEvents() {
@@ -1551,14 +1867,18 @@ function bindEvents() {
 
   els.quickPlayBtn.addEventListener('click', () => {
     window.soundFX.ensureCtx();
+    const botSel = els.quickBotsCount.value;
+    const isLocalP2 = botSel === 'local';
     state.socket.emit(
       'room:create',
       {
         playerName: getPlayerName(),
         avatar: state.selectedAvatar,
         gameId: state.selectedHomeGameId,
-        botCount: Number(els.quickBotsCount.value),
+        botCount: isLocalP2 ? 0 : Number(botSel),
         botDifficulty: els.quickBotDiff.value,
+        localPlayer2Name: isLocalP2 ? 'Player 2' : '',
+        localPlayer2Avatar: '🐼',
       },
       (res) => {
         if (res?.ok) {
@@ -1640,6 +1960,12 @@ function bindEvents() {
     state.socket.emit('room:fill_bots', { difficulty: els.lobbyBotDiff.value });
   });
 
+  els.addLocalPlayerBtn.addEventListener('click', () => {
+    state.socket.emit('room:add_local_player', { name: 'Player 2', avatar: '🐼' }, (res) => {
+      if (res && !res.ok && res.error) showToast(res.error, true);
+    });
+  });
+
   const pushSettings = () => {
     state.socket.emit('room:update_settings', {
       settings: {
@@ -1693,6 +2019,38 @@ function bindEvents() {
   };
   [els.csSettingRounds, els.csSettingSeconds].forEach((el) =>
     el.addEventListener('change', pushCsSettings)
+  );
+
+  els.ttNextRoundBtn.addEventListener('click', () => {
+    state.socket.emit('tt:next');
+  });
+
+  const chooseMark = (sym) => {
+    const me = state.room?.slots
+      ?.map((s) => s.occupant)
+      .find((o) => o && o.id === state.playerId);
+    const nextSym = me && me.symbol === sym ? null : sym;
+    state.socket.emit('room:choose_symbol', { symbol: nextSym }, (res) => {
+      if (res && !res.ok && res.error) {
+        showToast(res.error, true);
+      } else {
+        window.soundFX.playPop();
+      }
+    });
+  };
+  els.ttReserveXBtn.addEventListener('click', () => chooseMark('X'));
+  els.ttReserveOBtn.addEventListener('click', () => chooseMark('O'));
+
+  const pushTtSettings = () => {
+    state.socket.emit('room:update_settings', {
+      settings: {
+        rounds: Number(els.ttSettingRounds.value),
+        turnSeconds: Number(els.ttSettingSeconds.value),
+      },
+    });
+  };
+  [els.ttSettingRounds, els.ttSettingSeconds].forEach((el) =>
+    el.addEventListener('change', pushTtSettings)
   );
 
   els.kbcStartClockNowBtn.addEventListener('click', () => {

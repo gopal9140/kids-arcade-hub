@@ -49,6 +49,7 @@ class RoomManager {
       isHost: true,
       connected: true,
       score: 0,
+      symbol: null,
     };
 
     const room = {
@@ -79,12 +80,14 @@ class RoomManager {
 
     const cleanName = String(playerName || 'Friend').trim().slice(0, 18) || 'Friend';
 
-    // Prefer first empty slot; if none empty, replace the last AI bot slot so real kids can join
+    // Prefer first empty slot; if none empty, replace the last AI bot or local placeholder slot so real friends can join
     let targetSlot = room.slots.find((s) => s.occupant === null);
     if (!targetSlot) {
-      const botSlots = room.slots.filter((s) => s.occupant && s.occupant.isBot);
-      if (botSlots.length > 0) {
-        targetSlot = botSlots[botSlots.length - 1];
+      const replaceableSlots = room.slots.filter(
+        (s) => s.occupant && (s.occupant.isBot || s.occupant.isLocal)
+      );
+      if (replaceableSlots.length > 0) {
+        targetSlot = replaceableSlots[replaceableSlots.length - 1];
       }
     }
 
@@ -100,6 +103,7 @@ class RoomManager {
       isHost: false,
       connected: true,
       score: 0,
+      symbol: null,
     };
 
     this.socketToRoom.set(socketId, normalizedCode);
@@ -143,12 +147,12 @@ class RoomManager {
     const newSlots = createSlotArray(gameMeta.maxPlayers);
     let idx = 0;
     for (const human of currentHumans) {
-      newSlots[idx].occupant = { ...human, score: 0 };
+      newSlots[idx].occupant = { ...human, score: 0, symbol: null };
       idx++;
     }
     for (const bot of currentBots) {
       if (idx >= gameMeta.maxPlayers) break;
-      newSlots[idx].occupant = { ...bot, score: 0 };
+      newSlots[idx].occupant = { ...bot, score: 0, symbol: null };
       idx++;
     }
 
@@ -197,6 +201,15 @@ class RoomManager {
       BOT_PROFILES[slot.slotIndex % BOT_PROFILES.length];
 
     const safeDifficulty = ['easy', 'medium', 'smart'].includes(difficulty) ? difficulty : 'medium';
+    const humanReserved = room.slots.find(
+      (s) => s.occupant && !s.occupant.isBot && !s.occupant.isLocal && s.occupant.symbol
+    )?.occupant.symbol;
+    const autoSym =
+      room.selectedGameId === 'tiktak' && humanReserved
+        ? humanReserved === 'X'
+          ? 'O'
+          : 'X'
+        : null;
 
     slot.occupant = {
       id: `bot_${room.code}_${slot.slotIndex}_${Date.now().toString(36)}`,
@@ -207,6 +220,7 @@ class RoomManager {
       isHost: false,
       connected: true,
       score: 0,
+      symbol: autoSym,
     };
 
     return { ok: true, room };
@@ -225,6 +239,89 @@ class RoomManager {
     return { ok: true, room };
   }
 
+  addLocalPlayer({ socketId, name = 'Player 2', avatar = '🐼' }) {
+    const room = this.getRoomBySocket(socketId);
+    if (!room) return { ok: false, error: 'Room not found.' };
+    if (room.hostId !== socketId) return { ok: false, error: 'Only the host can add a local player.' };
+    if (room.status === 'playing') return { ok: false, error: 'Cannot modify slots during a game.' };
+
+    const slot = room.slots.find((s) => s.occupant === null);
+    if (!slot) {
+      return { ok: false, error: 'All slots are already filled!' };
+    }
+
+    const humanReserved = room.slots.find(
+      (s) => s.occupant && !s.occupant.isBot && !s.occupant.isLocal && s.occupant.symbol
+    )?.occupant.symbol;
+    const autoSym =
+      room.selectedGameId === 'tiktak' && humanReserved
+        ? humanReserved === 'X'
+          ? 'O'
+          : 'X'
+        : null;
+
+    const cleanName = String(name || 'Player 2').trim().slice(0, 18) || 'Player 2';
+    slot.occupant = {
+      id: `local_${room.code}_${slot.slotIndex}_${Date.now().toString(36)}`,
+      name: cleanName,
+      avatar: avatar || '🐼',
+      isBot: false,
+      isLocal: true,
+      isHost: false,
+      connected: true,
+      score: 0,
+      symbol: autoSym,
+    };
+
+    return { ok: true, room };
+  }
+
+  chooseSymbol({ socketId, symbol }) {
+    const room = this.getRoomBySocket(socketId);
+    if (!room) return { ok: false, error: 'Room not found.' };
+    if (room.selectedGameId !== 'tiktak') {
+      return { ok: false, error: 'Symbol choice applies to Tik Tak Toe.' };
+    }
+    if (room.status === 'playing') {
+      return { ok: false, error: 'Cannot change marks mid-match.' };
+    }
+
+    const callerSlot = room.slots.find((s) => s.occupant && s.occupant.id === socketId);
+    if (!callerSlot || !callerSlot.occupant) {
+      return { ok: false, error: 'Player slot not found.' };
+    }
+
+    const normalized = symbol === 'X' || symbol === 'O' ? symbol : null;
+    if (normalized === null) {
+      callerSlot.occupant.symbol = null;
+      for (const s of room.slots) {
+        if (s !== callerSlot && s.occupant && (s.occupant.isBot || s.occupant.isLocal)) {
+          s.occupant.symbol = null;
+        }
+      }
+      return { ok: true, room };
+    }
+
+    const oppSymbol = normalized === 'X' ? 'O' : 'X';
+    for (const s of room.slots) {
+      if (s === callerSlot || !s.occupant) continue;
+      if (s.occupant.symbol === normalized) {
+        if (!s.occupant.isBot && !s.occupant.isLocal) {
+          return {
+            ok: false,
+            error: `${normalized === 'X' ? '✕' : '◯'} is already reserved by ${s.occupant.name}!`,
+          };
+        }
+        s.occupant.symbol = oppSymbol;
+      } else if (s.occupant.isBot || s.occupant.isLocal) {
+        s.occupant.symbol = oppSymbol;
+      }
+    }
+
+    callerSlot.occupant.symbol = normalized;
+    return { ok: true, room };
+  }
+
   removeSlotOccupant({ socketId, slotIndex }) {
     const room = this.getRoomBySocket(socketId);
     if (!room) return { ok: false, error: 'Room not found.' };
@@ -237,11 +334,11 @@ class RoomManager {
 
     const removed = slot.occupant;
     slot.occupant = null;
-    if (!removed.isBot) {
+    if (!removed.isBot && !removed.isLocal) {
       this.socketToRoom.delete(removed.id);
     }
 
-    return { ok: true, room, removedPlayerId: removed.isBot ? null : removed.id };
+    return { ok: true, room, removedPlayerId: removed.isBot || removed.isLocal ? null : removed.id };
   }
 
   canStartGame(room) {
@@ -277,7 +374,9 @@ class RoomManager {
       slot.occupant = null;
     }
 
-    const remainingHumans = room.slots.filter((s) => s.occupant && !s.occupant.isBot);
+    const remainingHumans = room.slots.filter(
+      (s) => s.occupant && !s.occupant.isBot && !s.occupant.isLocal
+    );
     if (remainingHumans.length === 0) {
       if (room.activeEngine && typeof room.activeEngine.destroy === 'function') {
         room.activeEngine.destroy();
