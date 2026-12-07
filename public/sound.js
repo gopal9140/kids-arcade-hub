@@ -1,8 +1,9 @@
 /**
- * KBC-inspired Web Audio sound engine + Deep Baritone Host Voice (English + Hindi).
- * Avoids Chrome's cancel()+speak() stall bug by deferring speak() after cancel(),
- * polling speechSynthesis.speaking as an onend backup, and auto-falling back to
- * Hinglish when no hi-IN OS voice pack is installed.
+ * KBC Audio Engine:
+ * - Synthesizes studio suspense music, 15s clock ticks, drumroll, lock chime, and fanfare.
+ * - Uses our free /api/tts endpoint (real Hindi & Indian-English MP3 speech) shaped with
+ *   Web Audio detune (-250 cents) for a deep, unhurried baritone KBC host voice,
+ *   with automatic fallback to browser speechSynthesis if offline.
  */
 class SoundFX {
   constructor() {
@@ -15,6 +16,9 @@ class SoundFX {
     this.voices = [];
     this.sequenceId = 0;
     this._activeUtterances = [];
+    this._activeSource = null;
+    this._activeAbort = null;
+    this._decodedCache = new Map();
 
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const refreshVoices = () => {
@@ -188,20 +192,20 @@ class SoundFX {
     if (num >= 10000000) {
       const cr = num / 10000000;
       const clean = Number.isInteger(cr) ? String(cr) : cr.toFixed(1).replace(/\.0$/, '');
-      return `${clean} crore rupaye`;
+      return `${clean} करोड़ रुपये`;
     }
     if (num >= 100000) {
       const lakh = Math.floor(num / 100000);
       const remHazar = Math.floor((num % 100000) / 1000);
-      return remHazar > 0 ? `${lakh} lakh ${remHazar} hazar rupaye` : `${lakh} lakh rupaye`;
+      return remHazar > 0 ? `${lakh} लाख ${remHazar} हज़ार रुपये` : `${lakh} लाख रुपये`;
     }
     if (num >= 1000) {
-      return `${Math.floor(num / 1000)} hazar rupaye`;
+      return `${Math.floor(num / 1000)} हज़ार रुपये`;
     }
     if (label) {
-      return String(label).replace('₹', '') + ' rupaye';
+      return String(label).replace('₹', '') + ' रुपये';
     }
-    return 'agle padav';
+    return 'अगले पड़ाव';
   }
 
   getVoiceList() {
@@ -210,10 +214,6 @@ class SoundFX {
       this.voices = window.speechSynthesis.getVoices() || [];
     }
     return this.voices;
-  }
-
-  hasHindiVoice() {
-    return this.getVoiceList().some((v) => v.lang && v.lang.toLowerCase().startsWith('hi'));
   }
 
   pickHeavyVoice(lang = 'hi-IN') {
@@ -226,141 +226,125 @@ class SoundFX {
 
     if (lower.startsWith('hi')) {
       const hiVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('hi'));
-      const maleHi = hiVoices.find(isMaleHint);
-      if (maleHi) return { voice: maleHi, isHindi: true };
-      if (hiVoices[0]) return { voice: hiVoices[0], isHindi: true };
+      return { voice: hiVoices.find(isMaleHint) || hiVoices[0] || null, isHindi: hiVoices.length > 0 };
     }
 
     const enInVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('en-in'));
-    const maleEnIn = enInVoices.find(isMaleHint);
-    if (maleEnIn) return { voice: maleEnIn, isHindi: false };
-    if (enInVoices[0]) return { voice: enInVoices[0], isHindi: false };
+    if (enInVoices.length > 0) {
+      return { voice: enInVoices.find(isMaleHint) || enInVoices[0], isHindi: false };
+    }
 
     const enVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('en'));
     return { voice: enVoices.find(isMaleHint) || enVoices[0] || null, isHindi: false };
   }
 
-  speak(text, { lang = 'hi-IN', rate = 0.84, pitch = 0.65, queue = false } = {}) {
-    if (this.muted || !this.voiceEnabled) return;
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-
-    const mySeqId = queue ? this.sequenceId : ++this.sequenceId;
-    if (!queue) {
-      this._activeUtterances = [];
+  stopCurrentAudio() {
+    if (this._activeAbort) {
+      try {
+        this._activeAbort.abort();
+      } catch {
+        // Ignore
+      }
+      this._activeAbort = null;
+    }
+    if (this._activeSource) {
+      try {
+        this._activeSource.onended = null;
+        this._activeSource.stop();
+      } catch {
+        // Ignore
+      }
+      this._activeSource = null;
+    }
+    this._activeUtterances = [];
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
       } catch {
         // Ignore
       }
     }
+  }
 
-    setTimeout(() => {
-      if (mySeqId !== this.sequenceId || this.muted || !this.voiceEnabled) return;
-      try {
-        if (window.speechSynthesis.paused) window.speechSynthesis.resume();
-        const utter = new SpeechSynthesisUtterance(text);
-        const { voice } = this.pickHeavyVoice(lang);
-        if (voice) {
-          utter.voice = voice;
-          utter.lang = voice.lang;
-        } else {
-          utter.lang = lang;
-        }
-        utter.rate = rate;
-        utter.pitch = pitch;
-        utter.volume = 1.0;
+  async fetchTtsAudioBuffer(text, lang, signal) {
+    const cacheKey = `${lang}|${text}`;
+    const ctx = this.ensureCtx();
+    if (!ctx) return null;
 
-        this._activeUtterances.push(utter);
-        utter.onend = () => {
-          this._activeUtterances = this._activeUtterances.filter((u) => u !== utter);
-        };
-        window.speechSynthesis.speak(utter);
-      } catch {
-        // Ignore
-      }
-    }, queue ? 0 : 70);
+    if (this._decodedCache.has(cacheKey)) {
+      return this._decodedCache.get(cacheKey);
+    }
+
+    const url = `/api/tts?text=${encodeURIComponent(text)}&lang=${encodeURIComponent(lang)}`;
+    const resp = await fetch(url, { signal });
+    if (!resp.ok) throw new Error(`TTS HTTP ${resp.status}`);
+    const arrayBuf = await resp.arrayBuffer();
+    const audioBuffer = await ctx.decodeAudioData(arrayBuf);
+    this._decodedCache.set(cacheKey, audioBuffer);
+    if (this._decodedCache.size > 40) {
+      const oldest = this._decodedCache.keys().next().value;
+      this._decodedCache.delete(oldest);
+    }
+    return audioBuffer;
   }
 
   /**
-   * Speaks utterances sequentially at a calm pace, then pauses `pauseAfterMs` before calling `onDone`.
-   * Handles browsers with zero TTS voices (like headless Chromium) gracefully without hanging.
+   * Plays an AudioBuffer through Web Audio with baritone pitch shaping (`detune` in cents).
    */
-  speakSequence(
-    items,
-    onDone,
-    { pauseAfterMs = 2000, mutedWaitMs = 1500, safetyMs = 20000 } = {}
-  ) {
-    const mySeqId = ++this.sequenceId;
-
-    const voices = this.getVoiceList();
-    const canSpeak =
-      !this.muted &&
-      this.voiceEnabled &&
-      typeof window !== 'undefined' &&
-      'speechSynthesis' in window &&
-      typeof window.SpeechSynthesisUtterance === 'function';
-
-    if (!canSpeak || !items || items.length === 0) {
-      setTimeout(() => {
-        if (mySeqId === this.sequenceId && typeof onDone === 'function') onDone();
-      }, mutedWaitMs);
-      return;
-    }
-
-    try {
-      this._activeUtterances = [];
-      window.speechSynthesis.cancel();
-    } catch {
-      // Ignore
-    }
-
-    let idx = 0;
-    let finished = false;
-    let pauseTid = null;
-    let utterGuardTid = null;
-    let utterPollTid = null;
-
-    const completeNow = () => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(safetyTid);
-      clearTimeout(pauseTid);
-      clearTimeout(utterGuardTid);
-      clearInterval(utterPollTid);
-      if (mySeqId === this.sequenceId && typeof onDone === 'function') {
-        onDone();
+  playDecodedBuffer(audioBuffer, { detuneCents = -240, playbackRate = 0.95 } = {}, seqId) {
+    return new Promise((resolve) => {
+      if (seqId !== this.sequenceId || this.muted || !this.voiceEnabled) {
+        resolve();
+        return;
       }
-    };
-
-    const schedulePauseAndDone = () => {
-      if (finished || mySeqId !== this.sequenceId) return;
-      pauseTid = setTimeout(completeNow, pauseAfterMs);
-    };
-
-    const safetyTid = setTimeout(completeNow, safetyMs);
-
-    const speakNext = () => {
-      clearTimeout(utterGuardTid);
-      clearInterval(utterPollTid);
-      if (finished || mySeqId !== this.sequenceId) return;
-
-      if (idx >= items.length) {
-        schedulePauseAndDone();
+      const ctx = this.ensureCtx();
+      if (!ctx || !audioBuffer) {
+        resolve();
         return;
       }
 
-      const item = items[idx++];
-      if (!item) {
-        speakNext();
+      try {
+        const source = ctx.createBufferSource();
+        source.buffer = audioBuffer;
+        source.playbackRate.value = playbackRate;
+        if (typeof source.detune !== 'undefined') {
+          source.detune.value = detuneCents;
+        }
+
+        const gain = ctx.createGain();
+        gain.gain.value = 1.18;
+        source.connect(gain);
+        gain.connect(ctx.destination);
+
+        this._activeSource = source;
+        source.onended = () => {
+          if (this._activeSource === source) this._activeSource = null;
+          resolve();
+        };
+        source.start(0);
+      } catch {
+        resolve();
+      }
+    });
+  }
+
+  playBrowserSpeechFallback(item, seqId) {
+    return new Promise((resolve) => {
+      if (
+        seqId !== this.sequenceId ||
+        this.muted ||
+        !this.voiceEnabled ||
+        typeof window === 'undefined' ||
+        !('speechSynthesis' in window)
+      ) {
+        resolve();
         return;
       }
 
       const targetLang = item.lang || 'en-IN';
       const { voice, isHindi } = this.pickHeavyVoice(targetLang);
-
-      // If no OS voice exists at all (e.g. headless browser), wait briefly and advance
-      if (voices.length === 0 && !voice) {
-        setTimeout(() => speakNext(), 400);
+      if (this.getVoiceList().length === 0 && !voice) {
+        setTimeout(resolve, 400);
         return;
       }
 
@@ -370,9 +354,18 @@ class SoundFX {
           : item.text;
 
       if (!spokenText) {
-        speakNext();
+        resolve();
         return;
       }
+
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(guardTid);
+        resolve();
+      };
+      const guardTid = setTimeout(done, 7500);
 
       try {
         if (window.speechSynthesis.paused) window.speechSynthesis.resume();
@@ -383,65 +376,110 @@ class SoundFX {
         } else {
           utter.lang = isHindi ? 'hi-IN' : 'en-IN';
         }
-        utter.rate = item.rate ?? 0.84;
+        utter.rate = item.rate ?? 0.85;
         utter.pitch = item.pitch ?? 0.65;
         utter.volume = 1.0;
-
-        let settled = false;
-        const advance = () => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(utterGuardTid);
-          clearInterval(utterPollTid);
-          this._activeUtterances = this._activeUtterances.filter((u) => u !== utter);
-          setTimeout(speakNext, 350);
-        };
-
         this._activeUtterances.push(utter);
-        utter.onend = advance;
-        utter.onerror = advance;
-
-        // Per-utterance watchdog + Chrome poll fallback if onend fails to fire
-        const wordCount = spokenText.split(/\s+/).length;
-        const estMs = Math.max(3500, Math.min(10000, wordCount * 550));
-        utterGuardTid = setTimeout(advance, estMs);
-
-        let startedSpeaking = false;
-        const spokenAt = Date.now();
-        utterPollTid = setInterval(() => {
-          if (window.speechSynthesis.speaking) {
-            startedSpeaking = true;
-          } else if (startedSpeaking || Date.now() - spokenAt > 1800) {
-            if (!window.speechSynthesis.pending) {
-              advance();
-            }
-          }
-        }, 250);
-
+        utter.onend = done;
+        utter.onerror = done;
         window.speechSynthesis.speak(utter);
       } catch {
-        speakNext();
+        done();
+      }
+    });
+  }
+
+  async speak(text, { lang = 'hi-IN', detuneCents = -240, playbackRate = 0.95, hinglishText } = {}) {
+    if (this.muted || !this.voiceEnabled || !text) return;
+    const mySeqId = ++this.sequenceId;
+    this.stopCurrentAudio();
+
+    const controller = new AbortController();
+    this._activeAbort = controller;
+
+    try {
+      const buf = await this.fetchTtsAudioBuffer(text, lang, controller.signal);
+      if (mySeqId !== this.sequenceId) return;
+      await this.playDecodedBuffer(buf, { detuneCents, playbackRate }, mySeqId);
+    } catch {
+      if (mySeqId !== this.sequenceId) return;
+      await this.playBrowserSpeechFallback({ text, hinglishText, lang }, mySeqId);
+    }
+  }
+
+  /**
+   * Speaks utterances sequentially using real /api/tts MP3 audio (falling back to
+   * browser speechSynthesis if offline), then pauses `pauseAfterMs` before calling `onDone`.
+   */
+  async speakSequence(
+    items,
+    onDone,
+    { pauseAfterMs = 2000, mutedWaitMs = 1500, safetyMs = 26000 } = {}
+  ) {
+    const mySeqId = ++this.sequenceId;
+    this.stopCurrentAudio();
+
+    if (this.muted || !this.voiceEnabled || !items || items.length === 0) {
+      setTimeout(() => {
+        if (mySeqId === this.sequenceId && typeof onDone === 'function') onDone();
+      }, mutedWaitMs);
+      return;
+    }
+
+    let finished = false;
+    let pauseTid = null;
+
+    const completeNow = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(safetyTid);
+      clearTimeout(pauseTid);
+      if (mySeqId === this.sequenceId && typeof onDone === 'function') {
+        onDone();
       }
     };
 
-    // Defer 80ms after cancel() so Chrome/Edge never silently drops the utterance
-    setTimeout(() => {
-      if (mySeqId === this.sequenceId && !finished) {
-        speakNext();
+    const safetyTid = setTimeout(completeNow, safetyMs);
+    const controller = new AbortController();
+    this._activeAbort = controller;
+
+    // Pre-fetch all clips in parallel so English -> Hindi transitions smoothly with zero lag
+    const prefetchPromises = items.map((item) =>
+      this.fetchTtsAudioBuffer(item.text, item.lang || 'hi-IN', controller.signal).catch(() => null)
+    );
+
+    for (let i = 0; i < items.length; i++) {
+      if (finished || mySeqId !== this.sequenceId) return;
+      const item = items[i];
+      const decodedBuf = await prefetchPromises[i];
+      if (finished || mySeqId !== this.sequenceId) return;
+
+      if (decodedBuf) {
+        await this.playDecodedBuffer(
+          decodedBuf,
+          {
+            detuneCents: item.detuneCents ?? -240,
+            playbackRate: item.playbackRate ?? 0.95,
+          },
+          mySeqId
+        );
+      } else {
+        await this.playBrowserSpeechFallback(item, mySeqId);
       }
-    }, 80);
+
+      if (i < items.length - 1 && !finished && mySeqId === this.sequenceId) {
+        await new Promise((r) => setTimeout(r, 350));
+      }
+    }
+
+    if (!finished && mySeqId === this.sequenceId) {
+      pauseTid = setTimeout(completeNow, pauseAfterMs);
+    }
   }
 
   stopVoice() {
     this.sequenceId += 1;
-    this._activeUtterances = [];
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // Ignore
-      }
-    }
+    this.stopCurrentAudio();
   }
 }
 

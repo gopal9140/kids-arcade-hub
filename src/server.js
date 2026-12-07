@@ -7,6 +7,7 @@ const { Server } = require('socket.io');
 const { getGameList } = require('./games/registry');
 const { RoomManager } = require('./rooms/roomManager');
 const { KbcGameEngine } = require('./games/kbc/engine');
+const { synthesizeSpeech } = require('./tts/neuralTts');
 
 const ALLOWED_REACTIONS = new Set(['🎉', '⚡', '🤔', '👏', '😂', '🔥', '👑', '💡']);
 
@@ -24,6 +25,24 @@ function createAppServer({ port = Number(process.env.PORT) || 3000, timingOverri
 
   app.get('/api/games', (_req, res) => {
     res.json({ games: getGameList() });
+  });
+
+  app.get('/api/tts', async (req, res) => {
+    try {
+      const text = String(req.query.text || '').trim();
+      const lang = String(req.query.lang || 'hi-IN');
+      const mood = String(req.query.mood || 'host');
+      if (!text) {
+        res.status(400).json({ error: 'Missing text parameter' });
+        return;
+      }
+      const mp3Buffer = await synthesizeSpeech({ text, lang, mood });
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.send(mp3Buffer);
+    } catch (err) {
+      res.status(503).json({ error: err.message || 'TTS unavailable' });
+    }
   });
 
   function broadcastRoom(room) {
