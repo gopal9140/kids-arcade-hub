@@ -43,12 +43,35 @@ test('RoomManager supports single-player KBC and slot-based multiplayer with AI 
   assert.equal(room.hostId, 'sock_friend');
 });
 
-test('RoomManager blocks selecting unimplemented games from starting', () => {
+test('RoomManager configures 2-player Tik Tak Toe slots, requires 2 players, and supports local P2 replacement', () => {
   const rm = new RoomManager();
   const { room } = rm.createRoom({ socketId: 's1', playerName: 'Host', gameId: 'kbc' });
   const sw = rm.selectGame({ socketId: 's1', gameId: 'tiktak' });
   assert.equal(sw.ok, true);
   assert.equal(room.slots.length, 2);
+
+  // Cannot start with only 1 player
   const check = rm.canStartGame(room);
   assert.equal(check.ok, false);
+
+  // Add same-device local Player 2 -> start becomes allowed
+  const addLocal = rm.addLocalPlayer({ socketId: 's1', name: 'Player 2', avatar: '🐼' });
+  assert.equal(addLocal.ok, true);
+  assert.equal(rm.canStartGame(room).ok, true);
+
+  // If a real online player joins later, they replace the local placeholder slot cleanly
+  const joinOnline = rm.joinRoom({ code: room.code, socketId: 's2', playerName: 'Diya', avatar: '🦊' });
+  assert.equal(joinOnline.ok, true);
+  assert.equal(room.slots[1].occupant.id, 's2');
+  assert.equal(Boolean(room.slots[1].occupant.isLocal), false);
+
+  // Symbol reservation: Host reserves O -> Diya cannot reserve O, must pick X
+  const hostPickO = rm.chooseSymbol({ socketId: 's1', symbol: 'O' });
+  assert.equal(hostPickO.ok, true);
+  const stealO = rm.chooseSymbol({ socketId: 's2', symbol: 'O' });
+  assert.equal(stealO.ok, false);
+  const friendPickX = rm.chooseSymbol({ socketId: 's2', symbol: 'X' });
+  assert.equal(friendPickX.ok, true);
+  assert.equal(room.slots[0].occupant.symbol, 'O');
+  assert.equal(room.slots[1].occupant.symbol, 'X');
 });

@@ -46,19 +46,20 @@ const GAMES = {
   tiktak: {
     id: 'tiktak',
     title: 'Tik Tak Toe',
-    subtitle: 'Classic & Infinite 3-Piece',
+    subtitle: 'Classic 3×3 Duel',
     icon: '❌',
     color: '#00bbf9',
     description:
-      'Fast 1v1 synced rounds against a friend or AI! Play Classic 3x3 or Infinite mode with no draws.',
+      'Real-life 2-player 3×3 Tik Tak Toe! Synced live across devices, Same-Device Pass & Play, or vs AI.',
     minPlayers: 2,
     maxPlayers: 2,
-    supportsSinglePlayer: true, // via 1 AI bot
+    supportsSinglePlayer: true, // via 1 AI bot or local pass-and-play
     supportsBots: true,
-    implemented: false,
-    branchHint: 'Branch: game/tic-tac-toe (Coming Next)',
+    implemented: true,
+    branchHint: 'Branch: game/tic-tac-toe',
     defaultSettings: {
-      mode: 'infinite',
+      rounds: 3,
+      turnSeconds: 15,
     },
   },
 };

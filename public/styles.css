@@ -1521,3 +1521,381 @@ select:focus {
     display: none;
   }
 }
+
+/* Lobby X / O Symbol Reservation Picker */
+.tt-symbol-picker {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.tt-reserve-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px 10px;
+  border-radius: 16px;
+  border: 2px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 27, 75, 0.85);
+  color: var(--text);
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.tt-reserve-btn:not(:disabled):hover {
+  transform: translateY(-2px);
+}
+
+.tt-reserve-btn:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.tt-reserve-btn.is-x .tt-res-mark {
+  font-size: 1.75rem;
+  font-weight: 900;
+  color: #fb7185;
+}
+
+.tt-reserve-btn.is-o .tt-res-mark {
+  font-size: 1.75rem;
+  font-weight: 900;
+  color: #38bdf8;
+}
+
+.tt-reserve-btn.is-x.reserved-me {
+  border-color: #fb7185;
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.24), rgba(245, 158, 11, 0.14));
+  box-shadow: 0 0 18px rgba(251, 113, 133, 0.35);
+}
+
+.tt-reserve-btn.is-o.reserved-me {
+  border-color: #38bdf8;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.24), rgba(168, 85, 247, 0.14));
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
+}
+
+.tt-reserve-btn.reserved-other {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(15, 23, 42, 0.88);
+}
+
+.tt-res-status {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-align: center;
+}
+
+.tt-reserve-btn.reserved-me .tt-res-status {
+  color: #fde047;
+}
+
+/* ===================================================
+   TIK TAK TOE 2-PLAYER RESPONSIVE ARENA
+   =================================================== */
+.tt-arena {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.tt-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+}
+
+.tt-versus-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 10px;
+}
+
+.tt-player-card {
+  background: rgba(17, 15, 48, 0.92);
+  border: 2px solid rgba(148, 163, 184, 0.25);
+  border-radius: 18px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  min-width: 0;
+}
+
+.tt-player-card.is-x.is-active {
+  border-color: #fb7185;
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.22), rgba(245, 158, 11, 0.14));
+  box-shadow: 0 0 24px rgba(251, 113, 133, 0.36);
+  transform: translateY(-2px);
+}
+
+.tt-player-card.is-o.is-active {
+  border-color: #38bdf8;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(168, 85, 247, 0.14));
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.36);
+  transform: translateY(-2px);
+}
+
+.tt-player-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tt-player-avatar {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.tt-player-name {
+  font-weight: 800;
+  font-size: 0.98rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tt-player-sub {
+  font-size: 0.76rem;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tt-turn-chip {
+  background: rgba(250, 204, 21, 0.2);
+  color: #fde047;
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 0.68rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.tt-sym-score {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 3px;
+}
+
+.tt-sym-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-weight: 900;
+  font-size: 1.15rem;
+}
+
+.tt-sym-badge.x {
+  background: rgba(251, 113, 133, 0.2);
+  color: #fda4af;
+  border: 1px solid rgba(251, 113, 133, 0.5);
+}
+
+.tt-sym-badge.o {
+  background: rgba(56, 189, 248, 0.2);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+}
+
+.tt-score-num {
+  font-weight: 900;
+  font-size: 0.82rem;
+  color: var(--gold-bright);
+}
+
+.tt-vs-pill {
+  align-self: center;
+  background: rgba(31, 27, 77, 0.95);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 7px 11px;
+  font-weight: 900;
+  font-size: 0.78rem;
+  color: var(--gold-bright);
+  letter-spacing: 0.8px;
+}
+
+.tt-status-banner {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.18), rgba(168, 85, 247, 0.18));
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  border-radius: 14px;
+  padding: 10px 14px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 0.96rem;
+  color: #f8fafc;
+}
+
+.tt-board-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 50%, rgba(30, 27, 75, 0.92), rgba(11, 10, 34, 0.96));
+}
+
+.tt-board {
+  width: min(100%, 390px);
+  aspect-ratio: 1 / 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.tt-cell {
+  position: relative;
+  border: 2px solid rgba(148, 163, 184, 0.24);
+  border-radius: 20px;
+  background: linear-gradient(145deg, rgba(30, 27, 75, 0.88), rgba(17, 15, 48, 0.96));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 18px rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.14s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.tt-cell:not(:disabled):hover {
+  transform: translateY(-2px) scale(1.02);
+  border-color: rgba(246, 196, 83, 0.72);
+  background: linear-gradient(145deg, rgba(44, 38, 102, 0.95), rgba(24, 21, 66, 0.98));
+}
+
+.tt-cell:not(:disabled):active {
+  transform: scale(0.95);
+}
+
+.tt-cell:disabled {
+  cursor: default;
+}
+
+.tt-mark {
+  font-size: clamp(2.4rem, 9vw, 3.8rem);
+  font-weight: 900;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.tt-cell.sym-x .tt-mark {
+  color: #fb7185;
+  text-shadow: 0 0 18px rgba(251, 113, 133, 0.55);
+}
+
+.tt-cell.sym-o .tt-mark {
+  color: #38bdf8;
+  text-shadow: 0 0 18px rgba(56, 189, 248, 0.55);
+}
+
+.tt-cell.just-placed .tt-mark {
+  animation: ttPopIn 0.26s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+.tt-cell.win-cell {
+  border-color: #22c55e !important;
+  background: linear-gradient(145deg, rgba(22, 163, 74, 0.36), rgba(21, 128, 61, 0.52)) !important;
+  box-shadow: 0 0 26px rgba(34, 197, 94, 0.55) !important;
+  animation: ttWinGlow 0.9s ease-in-out infinite alternate;
+}
+
+.tt-ghost-mark {
+  opacity: 0;
+  font-size: clamp(2rem, 7vw, 3rem);
+  font-weight: 900;
+  color: rgba(248, 250, 252, 0.22);
+  transition: opacity 0.14s ease;
+}
+
+.tt-cell:not(:disabled):hover .tt-ghost-mark {
+  opacity: 1;
+}
+
+@keyframes ttPopIn {
+  0% { transform: scale(0.35) rotate(-10deg); opacity: 0; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+@keyframes ttWinGlow {
+  from { transform: scale(1); }
+  to { transform: scale(1.03); }
+}
+
+@media (max-width: 560px) {
+  .tt-header {
+    padding: 10px 12px;
+  }
+  .tt-versus-row {
+    gap: 6px;
+  }
+  .tt-player-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 9px 10px;
+    border-radius: 14px;
+    gap: 6px;
+  }
+  .tt-player-meta {
+    gap: 7px;
+  }
+  .tt-player-avatar {
+    font-size: 1.35rem;
+  }
+  .tt-player-name {
+    font-size: 0.88rem;
+  }
+  .tt-player-sub {
+    font-size: 0.7rem;
+    gap: 4px;
+  }
+  .tt-sym-score {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 4px;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+  }
+  .tt-sym-badge {
+    width: 26px;
+    height: 26px;
+    font-size: 0.9rem;
+    border-radius: 7px;
+  }
+  .tt-vs-pill {
+    padding: 5px 7px;
+    font-size: 0.7rem;
+  }
+  .tt-board-wrap {
+    padding: 14px;
+  }
+  .tt-board {
+    width: min(86vw, 340px);
+    gap: 9px;
+  }
+  .tt-cell {
+    border-radius: 15px;
+  }
+}

@@ -8,6 +8,7 @@ const { getGameList } = require('./games/registry');
 const { RoomManager } = require('./rooms/roomManager');
 const { KbcGameEngine } = require('./games/kbc/engine');
 const { ChorSipahiEngine } = require('./games/chorSipahi/engine');
+const { TikTakEngine } = require('./games/tiktak/engine');
 const { synthesizeSpeech } = require('./tts/neuralTts');
 
 const ALLOWED_REACTIONS = new Set(['🎉', '⚡', '🤔', '👏', '😂', '🔥', '👑', '💡']);
@@ -56,13 +57,29 @@ function createAppServer({ port = Number(process.env.PORT) || 3000, timingOverri
       const prior = roomManager.removeSocket(socket.id);
       if (prior?.room) broadcastRoom(prior.room);
 
-      const { playerName, avatar, gameId = 'kbc', botCount = 0, botDifficulty = 'medium' } = payload;
+      const {
+        playerName,
+        avatar,
+        gameId = 'kbc',
+        botCount = 0,
+        botDifficulty = 'medium',
+        localPlayer2Name = '',
+        localPlayer2Avatar = '🐼',
+      } = payload;
       const res = roomManager.createRoom({
         socketId: socket.id,
         playerName,
         avatar,
         gameId,
       });
+
+      if (localPlayer2Name) {
+        roomManager.addLocalPlayer({
+          socketId: socket.id,
+          name: localPlayer2Name,
+          avatar: localPlayer2Avatar,
+        });
+      }
 
       const botsToAdd = Math.max(0, Math.min(Number(botCount) || 0, res.room.slots.length - 1));
       for (let i = 0; i < botsToAdd; i++) {
@@ -157,6 +174,33 @@ function createAppServer({ port = Number(process.env.PORT) || 3000, timingOverri
       if (typeof ack === 'function') ack({ ok: true });
     });
 
+    socket.on('room:add_local_player', (payload = {}, ack) => {
+      const res = roomManager.addLocalPlayer({
+        socketId: socket.id,
+        name: payload.name || 'Player 2',
+        avatar: payload.avatar || '🐼',
+      });
+      if (!res.ok) {
+        if (typeof ack === 'function') ack({ ok: false, error: res.error });
+        return;
+      }
+      broadcastRoom(res.room);
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
+    socket.on('room:choose_symbol', (payload = {}, ack) => {
+      const res = roomManager.chooseSymbol({
+        socketId: socket.id,
+        symbol: payload.symbol ?? null,
+      });
+      if (!res.ok) {
+        if (typeof ack === 'function') ack({ ok: false, error: res.error });
+        return;
+      }
+      broadcastRoom(res.room);
+      if (typeof ack === 'function') ack({ ok: true, room: roomManager.serializeRoom(res.room) });
+    });
+
     socket.on('room:remove_occupant', (payload = {}, ack) => {
       const res = roomManager.removeSlotOccupant({
         socketId: socket.id,
@@ -217,6 +261,20 @@ function createAppServer({ port = Number(process.env.PORT) || 3000, timingOverri
           room,
           emitToRoom: (event, data) => io.to(room.code).emit(event, data),
           emitToPlayer: (playerId, event, data) => io.to(playerId).emit(event, data),
+          onGameFinished: () => broadcastRoom(room),
+          timingOverrides,
+        });
+        room.activeEngine = engine;
+        broadcastRoom(room);
+        engine.start();
+        if (typeof ack === 'function') ack({ ok: true });
+        return;
+      }
+
+      if (room.selectedGameId === 'tiktak') {
+        const engine = new TikTakEngine({
+          room,
+          emit: (event, data) => io.to(room.code).emit(event, data),
           onGameFinished: () => broadcastRoom(room),
           timingOverrides,
         });
@@ -339,6 +397,24 @@ function createAppServer({ port = Number(process.env.PORT) || 3000, timingOverri
     socket.on('cs:next', () => {
       const room = roomManager.getRoomBySocket(socket.id);
       if (!room || room.hostId !== socket.id || !room.activeEngine) return;
+      room.activeEngine.advanceNow();
+    });
+
+    socket.on('tt:move', (payload = {}, ack) => {
+      const room = roomManager.getRoomBySocket(socket.id);
+      if (!room || !room.activeEngine || room.selectedGameId !== 'tiktak') {
+        if (typeof ack === 'function') ack({ accepted: false, reason: 'No active Tik Tak Toe match.' });
+        return;
+      }
+      const res = room.activeEngine.submitMove(socket.id, Number(payload.cellIndex), {
+        isHostOverrideForLocal: room.hostId === socket.id,
+      });
+      if (typeof ack === 'function') ack(res);
+    });
+
+    socket.on('tt:next', () => {
+      const room = roomManager.getRoomBySocket(socket.id);
+      if (!room || room.hostId !== socket.id || !room.activeEngine || room.selectedGameId !== 'tiktak') return;
       room.activeEngine.advanceNow();
     });
 
