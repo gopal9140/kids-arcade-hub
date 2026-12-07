@@ -13,6 +13,7 @@ const state = {
   timerInterval: null,
   revealTimeout: null,
   lastTickSec: null,
+  clockRunning: false,
   myLockedOption: null,
   latestScoreboard: [],
   latestLockedIds: new Set(),
@@ -65,11 +66,12 @@ const els = {
   kbcTimerText: document.getElementById('kbcTimerText'),
   kbcScoreboard: document.getElementById('kbcScoreboard'),
   kbcLadderList: document.getElementById('kbcLadderList'),
+  kbcVoiceWave: document.getElementById('kbcVoiceWave'),
+  kbcHostStatus: document.getElementById('kbcHostStatus'),
   kbcReadyPanel: document.getElementById('kbcReadyPanel'),
   kbcReadyPrize: document.getElementById('kbcReadyPrize'),
   kbcReadyTitle: document.getElementById('kbcReadyTitle'),
   kbcQuestionPanel: document.getElementById('kbcQuestionPanel'),
-  kbcHostStatus: document.getElementById('kbcHostStatus'),
   kbcQuestionText: document.getElementById('kbcQuestionText'),
   kbcQuestionTextHi: document.getElementById('kbcQuestionTextHi'),
   kbcLockStatusBanner: document.getElementById('kbcLockStatusBanner'),
@@ -114,6 +116,10 @@ function clearTimers() {
   }
 }
 
+function setHostSpeaking(isSpeaking) {
+  els.kbcVoiceWave.classList.toggle('hidden', !isSpeaking);
+}
+
 function showScreen(name) {
   els.homeScreen.classList.toggle('hidden', name !== 'home');
   els.lobbyScreen.classList.toggle('hidden', name !== 'lobby');
@@ -122,6 +128,7 @@ function showScreen(name) {
   els.leaveRoomBtn.classList.toggle('hidden', name === 'home');
   if (name !== 'kbc') {
     window.soundFX.stopSuspenseMusic();
+    setHostSpeaking(false);
   }
 }
 
@@ -325,7 +332,6 @@ function renderLobby() {
 
 function renderLadder(ladder = [], currentRoundNumber = 1) {
   els.kbcLadderList.innerHTML = '';
-  // Display top prize (₹7 Crore) at top down to ₹1,000 at bottom
   const reversed = [...ladder].reverse();
   reversed.forEach((step) => {
     const li = document.createElement('li');
@@ -483,6 +489,7 @@ function connectSocket() {
     if (room.status === 'lobby') {
       clearTimers();
       window.soundFX.stopSuspenseMusic();
+      setHostSpeaking(false);
       renderLobby();
       showScreen('lobby');
     }
@@ -492,6 +499,7 @@ function connectSocket() {
     clearTimers();
     window.soundFX.stopSuspenseMusic();
     window.soundFX.stopVoice();
+    setHostSpeaking(false);
     state.room = null;
     showScreen('home');
     showToast(data?.reason || 'Removed from room.', true);
@@ -501,6 +509,7 @@ function connectSocket() {
     clearTimers();
     window.soundFX.stopSuspenseMusic();
     window.soundFX.stopVoice();
+    setHostSpeaking(false);
     renderLobby();
     showScreen('lobby');
   });
@@ -518,6 +527,7 @@ function connectSocket() {
   socket.on('kbc:get_ready', (data) => {
     clearTimers();
     window.soundFX.stopSuspenseMusic();
+    state.clockRunning = false;
     state.myLockedOption = null;
     state.latestLockedIds = new Set();
     showScreen('kbc');
@@ -536,19 +546,24 @@ function connectSocket() {
       data.difficulty === 'expert'
         ? '🔥 Jackpot Sawaal! Taiyaar Ho Jaiye!'
         : `Get Ready for ${data.prizeLabel}!`;
+    els.kbcHostStatus.textContent = `Namaskar! Agla sawaal ${data.prizeLabel} ke liye...`;
     els.kbcReadyPanel.classList.remove('hidden');
     els.kbcQuestionPanel.classList.add('hidden');
     els.kbcResultPanel.classList.add('hidden');
 
+    setHostSpeaking(true);
     window.soundFX.playQuestionIntro();
-    window.soundFX.speak(
-      `Agla sawaal ${data.prizeLabel} ke liye! Taiyaar ho jaiye.`,
-      { lang: 'hi-IN' }
-    );
+    window.soundFX.speak(`Agla sawaal ${data.prizeLabel} ke liye!`, {
+      lang: 'hi-IN',
+      rate: 0.86,
+      pitch: 0.68,
+    });
   });
 
+  // Phase 1: Display question & read calmly in Hindi & English BEFORE clock starts
   socket.on('kbc:question', (data) => {
     clearTimers();
+    state.clockRunning = false;
     state.myLockedOption = null;
     state.latestLockedIds = new Set();
     showScreen('kbc');
@@ -558,6 +573,8 @@ function connectSocket() {
     els.kbcPrizeBadge.textContent = data.prizeLabel;
     els.kbcCatBadge.textContent = data.category.toUpperCase();
     els.kbcDiffBadge.textContent = data.difficulty.toUpperCase();
+    setClockDisplay(1, 1);
+    els.kbcTimerText.textContent = String(Math.round(data.timeLimitMs / 1000));
 
     renderLadder(data.ladder, data.roundNumber);
     renderScoreboard(data.scoreboard);
@@ -567,7 +584,7 @@ function connectSocket() {
     els.kbcQuestionPanel.classList.remove('hidden');
     els.kbcLockStatusBanner.classList.add('hidden');
     els.kbcHostStatus.textContent =
-      `🎙️ Computer ji, ${data.prizeLabel} ka sawaal screen par pesh kiya jaye!`;
+      'Host sawaal padh rahe hain (Hindi & English)... Clock will start right after!';
 
     if (lang === 'hi') {
       els.kbcQuestionText.textContent = data.questionHi;
@@ -588,6 +605,7 @@ function connectSocket() {
       btn.type = 'button';
       btn.className = 'kbc-option-btn';
       btn.dataset.optionIndex = String(idx);
+      btn.disabled = true; // Enabled once kbc:clock_start fires after reading!
 
       let optionBodyHtml = '';
       if (lang === 'hi') {
@@ -607,32 +625,60 @@ function connectSocket() {
       `;
 
       btn.addEventListener('click', () => {
-        if (state.myLockedOption !== null) return;
+        if (!state.clockRunning || state.myLockedOption !== null) return;
         state.socket.emit('kbc:answer', { optionIndex: idx }, (res) => {
           if (res && res.accepted) {
             state.myLockedOption = idx;
-            btn.classList.add('locked-choice');
+            btn.classList.add('locked-choice'); // Turns bright Yellow!
             els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((b) => {
               b.disabled = true;
             });
             const sec = (res.responseTimeMs / 1000).toFixed(2);
-            els.kbcHostStatus.textContent = `🎙️ Option ${LETTERS[idx]} lock kiya jaaye! (${sec}s)`;
+            els.kbcHostStatus.textContent = `Option ${LETTERS[idx]} lock kiya jaaye! (${sec}s)`;
             els.kbcLockStatusBanner.textContent = `🔒 Option ${LETTERS[idx]} lock kiya jaaye! (${sec}s) — Timer khatam hone ka intezaar karein...`;
             els.kbcLockStatusBanner.classList.remove('hidden');
+            setHostSpeaking(true);
             window.soundFX.playLock();
-            window.soundFX.speak(`Option ${LETTERS[idx]} lock kiya jaaye!`, { lang: 'hi-IN' });
+            window.soundFX.speak(`Option ${LETTERS[idx]}, lock kiya jaaye!`, {
+              lang: 'hi-IN',
+              rate: 0.86,
+              pitch: 0.68,
+            });
           }
         });
       });
       els.kbcOptionsGrid.appendChild(btn);
     });
 
-    window.soundFX.startSuspenseMusic();
-    if (lang === 'hi' || (lang === 'both' && window.soundFX.hasHindiVoice())) {
-      window.soundFX.speak(data.questionHi, { lang: 'hi-IN' });
+    // Calm, unhurried Hindi + English narration, then host notifies server to start clock
+    const speechItems = [];
+    if (lang === 'hi') {
+      speechItems.push({ text: data.questionHi, lang: 'hi-IN', rate: 0.85, pitch: 0.68 });
+    } else if (lang === 'en') {
+      speechItems.push({ text: data.question, lang: 'en-IN', rate: 0.87, pitch: 0.68 });
     } else {
-      window.soundFX.speak(data.question, { lang: 'en-IN' });
+      speechItems.push({ text: data.questionHi, lang: 'hi-IN', rate: 0.85, pitch: 0.68 });
+      speechItems.push({ text: data.question, lang: 'en-IN', rate: 0.87, pitch: 0.68 });
     }
+
+    setHostSpeaking(true);
+    window.soundFX.speakSequence(speechItems, () => {
+      setHostSpeaking(false);
+      if (isHost() && !state.clockRunning) {
+        state.socket.emit('kbc:start_clock', { roundNumber: data.roundNumber });
+      }
+    });
+  });
+
+  // Phase 2: Host finished reading -> start 15s countdown & unlock A/B/C/D buttons
+  socket.on('kbc:clock_start', (data) => {
+    state.clockRunning = true;
+    setHostSpeaking(false);
+    els.kbcHostStatus.textContent = '⏱️ Samay shuru hota hai ab! Pick your answer!';
+    els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
+      btn.disabled = false;
+    });
+    window.soundFX.startSuspenseMusic();
     startQuestionTimer(data.timeLimitMs, data.startedAt);
   });
 
@@ -641,23 +687,33 @@ function connectSocket() {
     renderScoreboard(state.latestScoreboard, state.latestLockedIds);
   });
 
+  // Phase 3: Time ended -> keep question & options visible, ask Computer Mahashay, then turn Green/Red!
   socket.on('kbc:round_result', (data) => {
     clearTimers();
+    state.clockRunning = false;
     setClockDisplay(0, 1);
 
-    // Stage 1 (1.6s): Dramatic Amitabh-style "Computer mahashay, batayein iska sahi jawaab kya hai?"
-    els.kbcQuestionPanel.classList.add('hidden');
+    els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
+      btn.disabled = true;
+    });
+
+    els.kbcQuestionPanel.classList.remove('hidden');
     els.kbcResultPanel.classList.remove('hidden');
+    els.kbcHostStatus.textContent =
+      'Samay samapt! Computer mahashay, batayein iska sahi jawaab kya hai?';
     els.kbcResultEmoji.textContent = '🖥️';
     els.kbcResultHeadline.textContent = 'Computer mahashay, batayein iska sahi jawaab kya hai?';
-    els.kbcCorrectAnswerLine.textContent = 'Checking locked answers...';
+    els.kbcCorrectAnswerLine.textContent = 'Checking locked option...';
     els.kbcRoundBreakdown.innerHTML = '';
     els.kbcFunFact.textContent = '';
     els.kbcNextBtn.classList.add('hidden');
 
+    setHostSpeaking(true);
     window.soundFX.playDrumroll();
     window.soundFX.speak('Samay samapt! Computer mahashay, batayein iska sahi jawaab kya hai?', {
       lang: 'hi-IN',
+      rate: 0.85,
+      pitch: 0.68,
     });
 
     state.revealTimeout = setTimeout(() => {
@@ -670,29 +726,59 @@ function connectSocket() {
           ? data.correctOption
           : `${data.correctOption} (${data.correctOptionHi})`;
 
-      els.kbcCorrectAnswerLine.textContent = `Sahi Jawaab: ${LETTERS[data.correctIndex]}. ${ansText}`;
+      // Turn real answer GREEN and user's wrong yellow-locked option RED right on the option board!
+      els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
+        const idx = Number(btn.dataset.optionIndex);
+        btn.classList.remove('locked-choice');
+        if (idx === data.correctIndex) {
+          btn.classList.add('correct');
+        } else if (state.myLockedOption === idx) {
+          btn.classList.add('wrong');
+        }
+      });
 
-      if (data.winner) {
+      els.kbcCorrectAnswerLine.textContent = `Sahi Jawaab: Option ${LETTERS[data.correctIndex]} — ${ansText}`;
+
+      const iLocked = state.myLockedOption !== null;
+      const iWasCorrect = iLocked && state.myLockedOption === data.correctIndex;
+
+      if (iLocked && !iWasCorrect) {
+        // User picked wrong option -> say "Galat jawaab!" & show real answer in green
+        els.kbcResultEmoji.textContent = '😔';
+        els.kbcHostStatus.textContent = `Galat jawaab! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}!`;
+        els.kbcResultHeadline.textContent = data.winner
+          ? `Galat Jawaab! ${data.winner.name} answered right first & won ${data.winner.prizeWonLabel}!`
+          : `Galat Jawaab! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}.`;
+        window.soundFX.playWrong();
+        window.soundFX.speak(
+          `Galat jawaab! Afsos, sahi jawaab hai Option ${LETTERS[data.correctIndex]}, ${ansText}.`,
+          { lang: 'hi-IN', rate: 0.86, pitch: 0.65 }
+        );
+      } else if (data.winner) {
         const sec = (data.winner.responseTimeMs / 1000).toFixed(2);
         const isMe = data.winner.id === state.playerId;
         els.kbcResultEmoji.textContent = isMe ? '🥳' : data.winner.avatar;
+        els.kbcHostStatus.textContent = isMe
+          ? `Sahi Jawaab! Wah! Adbhut! Aapne jeete ${data.winner.prizeWonLabel}!`
+          : `Sahi Jawaab! ${data.winner.name} ne jeete ${data.winner.prizeWonLabel}!`;
         els.kbcResultHeadline.textContent = isMe
-          ? `Sahi Jawaab! You won ${data.winner.prizeWonLabel} (${sec}s)!`
-          : `Sahi Jawaab! ${data.winner.name} answered first (${sec}s) & won ${data.winner.prizeWonLabel}!`;
+          ? `SAHI JAWAAB! You won ${data.winner.prizeWonLabel} in ${sec}s! 🎉`
+          : `SAHI JAWAAB! ${data.winner.name} answered first (${sec}s) & won ${data.winner.prizeWonLabel}!`;
 
         window.soundFX.playCorrect();
         if (isMe) launchConfetti();
         window.soundFX.speak(
-          `Sahi jawaab, Option ${LETTERS[data.correctIndex]}! ${data.winner.name} ne sabse pehle jawaab diya aur jeete ${data.winner.prizeWonLabel}!`,
-          { lang: 'hi-IN' }
+          `Sahi jawaab! Wah! Adbhut! ${data.winner.name} ne sabse pehle jawaab diya aur jeete ${data.winner.prizeWonLabel}!`,
+          { lang: 'hi-IN', rate: 0.96, pitch: 0.78 }
         );
       } else {
         els.kbcResultEmoji.textContent = '⏰';
-        els.kbcResultHeadline.textContent = 'Samay Samapt! Kisi ne sahi jawaab nahi diya!';
+        els.kbcHostStatus.textContent = `Galat jawaab! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}!`;
+        els.kbcResultHeadline.textContent = `Samay Samapt! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}.`;
         window.soundFX.playWrong();
         window.soundFX.speak(
-          `Afsos! Kisi ne sahi jawaab nahi diya. Sahi jawaab tha Option ${LETTERS[data.correctIndex]}.`,
-          { lang: 'hi-IN' }
+          `Galat jawaab! Kisi ne sahi jawaab nahi diya. Sahi jawaab hai Option ${LETTERS[data.correctIndex]}, ${ansText}.`,
+          { lang: 'hi-IN', rate: 0.86, pitch: 0.65 }
         );
       }
 
@@ -730,7 +816,8 @@ function connectSocket() {
           : `${data.funFact} | ${data.funFactHi}`;
       els.kbcFunFact.textContent = `💡 ${factText}`;
       els.kbcNextBtn.classList.toggle('hidden', !isHost());
-    }, 1500);
+      setTimeout(() => setHostSpeaking(false), 2600);
+    }, 1700);
   });
 
   socket.on('kbc:game_over', (data) => {
@@ -751,7 +838,7 @@ function connectSocket() {
     if (winner) {
       window.soundFX.speak(
         `Badhaai ho ${winner.name}! Aapne is khel mein jeete hain ${winner.prizeLabel}!`,
-        { lang: 'hi-IN' }
+        { lang: 'hi-IN', rate: 0.92, pitch: 0.74 }
       );
     }
 
@@ -801,7 +888,10 @@ function connectSocket() {
 function bindEvents() {
   els.voiceToggleBtn.addEventListener('click', () => {
     window.soundFX.voiceEnabled = !window.soundFX.voiceEnabled;
-    if (!window.soundFX.voiceEnabled) window.soundFX.stopVoice();
+    if (!window.soundFX.voiceEnabled) {
+      window.soundFX.stopVoice();
+      setHostSpeaking(false);
+    }
     els.voiceToggleBtn.textContent = window.soundFX.voiceEnabled ? '🎙️ Voice On' : '🎙️ Voice Off';
   });
 
@@ -810,6 +900,7 @@ function bindEvents() {
     if (window.soundFX.muted) {
       window.soundFX.stopSuspenseMusic();
       window.soundFX.stopVoice();
+      setHostSpeaking(false);
     }
     els.soundToggleBtn.textContent = window.soundFX.muted ? '🔇 Muted' : '🔊 Music On';
   });
@@ -885,6 +976,7 @@ function bindEvents() {
     clearTimers();
     window.soundFX.stopSuspenseMusic();
     window.soundFX.stopVoice();
+    setHostSpeaking(false);
     state.socket.emit('room:leave', {}, () => {
       state.room = null;
       showScreen('home');

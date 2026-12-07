@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 340">
+  <defs>
+    <radialGradient id="halo" cx="50%" cy="42%" r="55%">
+      <stop offset="0%" stop-color="#f6c453" stop-opacity="0.48" />
+      <stop offset="55%" stop-color="#6d28d9" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#0a0826" stop-opacity="1" />
+    </radialGradient>
+    <linearGradient id="suit" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e1b4b" />
+      <stop offset="50%" stop-color="#110e36" />
+      <stop offset="100%" stop-color="#07051c" />
+    </linearGradient>
+    <linearGradient id="skin" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#e2a882" />
+      <stop offset="100%" stop-color="#c6835c" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#d97706" />
+      <stop offset="50%" stop-color="#fde68a" />
+      <stop offset="100%" stop-color="#d97706" />
+    </linearGradient>
+  </defs>
+
+  <rect width="320" height="340" rx="28" fill="url(#halo)" />
+
+  <!-- Studio Chair Back -->
+  <path d="M55 170 Q55 120 160 120 Q265 120 265 170 L275 340 L45 340 Z" fill="#17123d" stroke="rgba(246,196,83,0.45)" stroke-width="3" />
+
+  <!-- Velvet Bandhgala Suit & Shoulders -->
+  <path d="M35 340 C42 252 84 226 160 226 C236 226 278 252 285 340 Z" fill="url(#suit)" stroke="url(#goldGrad)" stroke-width="3" />
+  <!-- Mandarin Collar & Gold Pocket Square -->
+  <path d="M126 224 L160 250 L194 224 L188 206 L132 206 Z" fill="#0c0928" stroke="url(#goldGrad)" stroke-width="2.5" />
+  <polygon points="208,274 234,264 238,284 208,284" fill="#f6c453" />
+  <circle cx="160" cy="268" r="4" fill="#fde68a" />
+  <circle cx="160" cy="295" r="4" fill="#fde68a" />
+  <circle cx="160" cy="322" r="4" fill="#fde68a" />
+
+  <!-- Neck -->
+  <rect x="140" y="182" width="40" height="36" rx="12" fill="#c6835c" />
+
+  <!-- Ears -->
+  <ellipse cx="101" cy="138" rx="10" ry="18" fill="#c88660" />
+  <ellipse cx="219" cy="138" rx="10" ry="18" fill="#c88660" />
+
+  <!-- Face -->
+  <path d="M104 114 C104 66 216 66 216 114 L212 162 C210 192 184 206 160 206 C136 206 110 192 108 162 Z" fill="url(#skin)" />
+
+  <!-- Silver-White Hair -->
+  <path d="M98 124 C92 64 130 42 166 44 C205 44 226 70 220 124 C214 96 196 84 162 84 C128 84 106 96 98 124 Z" fill="#e2e8f0" />
+  <path d="M112 72 Q158 52 204 72" fill="none" stroke="#cbd5e1" stroke-width="4" opacity="0.7" />
+
+  <!-- Eyebrows -->
+  <path d="M118 112 Q134 105 148 111" fill="none" stroke="#e2e8f0" stroke-width="4.5" stroke-linecap="round" />
+  <path d="M172 111 Q186 105 202 112" fill="none" stroke="#e2e8f0" stroke-width="4.5" stroke-linecap="round" />
+
+  <!-- Eyes & Stylish Rectangular Glasses -->
+  <circle cx="134" cy="126" r="4.5" fill="#1e293b" />
+  <circle cx="186" cy="126" r="4.5" fill="#1e293b" />
+  <g fill="rgba(255,255,255,0.08)" stroke="#94a3b8" stroke-width="3">
+    <rect x="113" y="116" width="40" height="22" rx="6" />
+    <rect x="167" y="116" width="40" height="22" rx="6" />
+    <line x1="153" y1="125" x2="167" y2="125" />
+  </g>
+
+  <!-- Nose -->
+  <path d="M160 126 L156 154 L165 156" fill="none" stroke="#a66442" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Iconic White French Beard & Warm Smile -->
+  <path d="M134 162 Q160 154 186 162 Q196 188 160 206 Q124 188 134 162 Z" fill="#f1f5f9" />
+  <path d="M142 169 Q160 180 178 169" fill="none" stroke="#8c442d" stroke-width="3.2" stroke-linecap="round" />
+
+  <!-- Lapel Mic -->
+  <circle cx="192" cy="248" r="5" fill="#334155" stroke="#cbd5e1" stroke-width="1.5" />
+  <text x="160" y="328" text-anchor="middle" fill="#fde68a" font-family="Segoe UI, sans-serif" font-size="11" font-weight="800" letter-spacing="1.4">QUIZ HOST</text>
+</svg>

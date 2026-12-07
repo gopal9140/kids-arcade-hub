@@ -213,6 +213,7 @@
 
       <!-- SCREEN 3: REAL KBC HOT SEAT STUDIO ARENA -->
       <section id="kbcScreen" class="screen hidden kbc-studio">
+        <img class="kbc-stage-bg" src="/images/kbc-stage.svg" alt="" aria-hidden="true" />
         <div class="kbc-stage-spotlights" aria-hidden="true"></div>
 
         <div class="kbc-studio-layout">
@@ -246,22 +247,39 @@
 
             <div id="kbcScoreboard" class="scoreboard-strip"></div>
 
+            <!-- Host Portrait + Live Dialogue Strip -->
+            <div class="kbc-host-stage">
+              <div class="kbc-host-frame">
+                <img
+                  id="kbcHostImg"
+                  src="/images/kbc-host.svg"
+                  alt="KBC Quiz Host"
+                  class="kbc-host-img"
+                />
+                <span id="kbcVoiceWave" class="kbc-voice-wave hidden" aria-hidden="true">
+                  <span></span><span></span><span></span><span></span>
+                </span>
+              </div>
+              <div class="kbc-host-dialogue">
+                <div class="kbc-host-label">🎙️ HOST — HOT SEAT STUDIO</div>
+                <div id="kbcHostStatus" class="kbc-host-speech">
+                  Namaskar! Hot seat par aapka swagat hai...
+                </div>
+              </div>
+            </div>
+
             <!-- Get Ready State -->
             <div id="kbcReadyPanel" class="kbc-hex-stage center-panel hidden">
               <div class="kbc-spotlight-icon">✨</div>
               <div id="kbcReadyPrize" class="kbc-ready-prize">For ₹1,000</div>
               <h2 id="kbcReadyTitle" class="kbc-gold-title">Welcome to the Hot Seat!</h2>
               <p class="kbc-subtitle">
-                15 seconds on the clock! Lock your answer fast — fastest right answer wins the prize when time ends!
+                Listen carefully! The 15-second clock starts right after the Host finishes reading the question in Hindi &amp; English.
               </p>
             </div>
 
-            <!-- Active Question Panel -->
+            <!-- Active Question & In-Place Reveal Board -->
             <div id="kbcQuestionPanel" class="kbc-stage-board hidden">
-              <div class="kbc-host-status" id="kbcHostStatus">
-                🎙️ Computer ji, sawaal screen par pesh kiya jaye...
-              </div>
-
               <div class="kbc-question-wrapper">
                 <div class="kbc-gold-line"></div>
                 <div class="kbc-question-hex">
@@ -274,26 +292,25 @@
               <div id="kbcLockStatusBanner" class="kbc-lock-banner hidden"></div>
 
               <div id="kbcOptionsGrid" class="kbc-options-grid"></div>
-            </div>
 
-            <!-- End-of-Timer Reveal & Computer Mahashay Suspense -->
-            <div id="kbcResultPanel" class="kbc-result-stage hidden">
-              <div class="kbc-result-banner">
-                <div id="kbcResultEmoji" class="result-emoji">⏳</div>
-                <h2 id="kbcResultHeadline" class="kbc-gold-title">
-                  Computer mahashay, batayein iska sahi jawaab kya hai?
-                </h2>
-                <p id="kbcCorrectAnswerLine" class="kbc-correct-line"></p>
-              </div>
+              <!-- Reveal Panel shown below the green/red options when timer ends -->
+              <div id="kbcResultPanel" class="kbc-result-stage hidden">
+                <div class="kbc-result-banner">
+                  <div id="kbcResultEmoji" class="result-emoji">🖥️</div>
+                  <h2 id="kbcResultHeadline" class="kbc-gold-title">
+                    Computer mahashay, batayein iska sahi jawaab kya hai?
+                  </h2>
+                  <p id="kbcCorrectAnswerLine" class="kbc-correct-line"></p>
+                </div>
 
-              <div id="kbcRoundBreakdown" class="kbc-breakdown-list"></div>
+                <div id="kbcRoundBreakdown" class="kbc-breakdown-list"></div>
+                <div id="kbcFunFact" class="kbc-fun-fact"></div>
 
-              <div id="kbcFunFact" class="kbc-fun-fact"></div>
-
-              <div class="result-actions">
-                <button id="kbcNextBtn" class="btn kbc-gold-btn hidden" type="button">
-                  Next Question ➡️
-                </button>
+                <div class="result-actions">
+                  <button id="kbcNextBtn" class="btn kbc-gold-btn hidden" type="button">
+                    Next Question ➡️
+                  </button>
+                </div>
               </div>
             </div>
 

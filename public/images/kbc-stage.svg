@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="38%" r="65%">
+      <stop offset="0%" stop-color="#3b1d8c" />
+      <stop offset="45%" stop-color="#170d4a" />
+      <stop offset="100%" stop-color="#060417" />
+    </radialGradient>
+    <linearGradient id="beamGold" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffe082" stop-opacity="0.34" />
+      <stop offset="70%" stop-color="#f6c453" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#f6c453" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="beamViolet" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#a78bfa" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#4c1d95" stop-opacity="0" />
+    </linearGradient>
+    <radialGradient id="floorRing" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f6c453" stop-opacity="0.32" />
+      <stop offset="65%" stop-color="#6d28d9" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#07051a" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="goldRim" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#b45309" />
+      <stop offset="50%" stop-color="#fde68a" />
+      <stop offset="100%" stop-color="#b45309" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1280" height="720" fill="url(#bgGlow)" />
+
+  <!-- Curved TV Arena Trusses -->
+  <g fill="none" stroke="rgba(246,196,83,0.28)" stroke-width="2">
+    <ellipse cx="640" cy="110" rx="560" ry="120" />
+    <ellipse cx="640" cy="95" rx="430" ry="90" stroke="rgba(167,139,250,0.35)" />
+    <ellipse cx="640" cy="80" rx="280" ry="60" />
+  </g>
+
+  <!-- Volumetric Spotlights -->
+  <polygon points="240,0 320,0 520,680 120,680" fill="url(#beamGold)" />
+  <polygon points="960,0 1040,0 1160,680 760,680" fill="url(#beamGold)" />
+  <polygon points="580,0 700,0 840,680 440,680" fill="url(#beamViolet)" />
+
+  <!-- Studio LED Lights -->
+  <g fill="#fde68a" opacity="0.75">
+    <circle cx="280" cy="70" r="5" /><circle cx="420" cy="48" r="4" />
+    <circle cx="640" cy="36" r="6" /><circle cx="860" cy="48" r="4" />
+    <circle cx="1000" cy="70" r="5" />
+  </g>
+
+  <!-- Glowing Stage Floor -->
+  <ellipse cx="640" cy="590" rx="580" ry="145" fill="url(#floorRing)" />
+  <ellipse cx="640" cy="585" rx="440" ry="96" fill="none" stroke="url(#goldRim)" stroke-width="3" opacity="0.65" />
+  <ellipse cx="640" cy="585" rx="310" ry="62" fill="none" stroke="#93c5fd" stroke-width="2" opacity="0.45" />
+
+  <!-- Hot Seat Chairs (Left Host, Right Contestant) -->
+  <g transform="translate(390,415)">
+    <rect x="0" y="30" width="95" height="95" rx="22" fill="#1e1b4b" stroke="#f6c453" stroke-width="3" />
+    <rect x="-10" y="105" width="115" height="24" rx="10" fill="#312e81" stroke="#f6c453" stroke-width="2" />
+    <rect x="38" y="129" width="18" height="32" fill="#94a3b8" />
+  </g>
+  <g transform="translate(795,415)">
+    <rect x="0" y="30" width="95" height="95" rx="22" fill="#1e1b4b" stroke="#f6c453" stroke-width="3" />
+    <rect x="-10" y="105" width="115" height="24" rx="10" fill="#312e81" stroke="#f6c453" stroke-width="2" />
+    <rect x="38" y="129" width="18" height="32" fill="#94a3b8" />
+  </g>
+
+  <!-- Central Glass Podium & Computer Ji Desk -->
+  <g transform="translate(545,455)">
+    <polygon points="10,40 180,40 165,125 25,125" fill="rgba(30,41,59,0.85)" stroke="url(#goldRim)" stroke-width="3" />
+    <rect x="35" y="12" width="120" height="34" rx="8" fill="#0f172a" stroke="#38bdf8" stroke-width="2" />
+    <line x1="50" y1="24" x2="140" y2="24" stroke="#f6c453" stroke-width="3" opacity="0.8" />
+    <line x1="65" y1="34" x2="125" y2="34" stroke="#38bdf8" stroke-width="2" opacity="0.8" />
+  </g>
+</svg>

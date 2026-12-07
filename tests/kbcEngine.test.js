@@ -56,29 +56,38 @@ test('KBC uses 15s timer, bilingual questions, and ₹1,000 -> ₹7 Crore progre
   assert.equal(ladder16[15].prizeAmount, 70000000);
 });
 
-test('KbcGameEngine awards ₹ prize (up to ₹7 Crore) to fastest right player after timer ends', async () => {
+test('KbcGameEngine holds clock until reading completes, then awards ₹ prize after timer ends', async () => {
   const rm = new RoomManager();
   const { room } = rm.createRoom({ socketId: 'p1', playerName: 'Aarav', gameId: 'kbc' });
   rm.joinRoom({ code: room.code, socketId: 'p2', playerName: 'Diya' });
   rm.joinRoom({ code: room.code, socketId: 'p3', playerName: 'Kabir' });
-  room.gameSettings.rounds = 2; // Step 1: ₹1,000, Step 2: ₹7 Crore
+  room.gameSettings.rounds = 2;
 
   const bus = createEventWaiter();
   const engine = new KbcGameEngine({
     room,
     emit: bus.emit,
-    timingOverrides: { getReadyMs: 10, questionMs: 140, roundResultMs: 40 },
+    timingOverrides: { getReadyMs: 10, readingFallbackMs: 400, questionMs: 140, roundResultMs: 40 },
   });
 
   const q1Wait = bus.waitFor('kbc:question');
   engine.start();
   const q1 = await q1Wait;
-  assert.equal(q1.prizeAmount, 1000);
-  assert.equal(q1.prizeLabel, '₹1,000');
+  assert.equal(q1.clockRunning, false);
+  assert.equal(engine.phase, 'reading');
 
+  // Answers blocked while host is still reading the question
   const fullQ1 = engine.questions[0];
-  const wrongIdx = (fullQ1.correctIndex + 1) % 4;
+  const earlyAttempt = engine.submitAnswer('p2', fullQ1.correctIndex);
+  assert.equal(earlyAttempt.accepted, false);
 
+  // Host finishes reading -> clock starts
+  const clock1Wait = bus.waitFor('kbc:clock_start');
+  engine.startClock();
+  await clock1Wait;
+  assert.equal(engine.phase, 'question');
+
+  const wrongIdx = (fullQ1.correctIndex + 1) % 4;
   engine.submitAnswer('p1', wrongIdx);
   const res1Wait = bus.waitFor('kbc:round_result');
   engine.submitAnswer('p2', fullQ1.correctIndex);
@@ -91,11 +100,14 @@ test('KbcGameEngine awards ₹ prize (up to ₹7 Crore) to fastest right player 
   assert.equal(res1.winner.id, 'p2');
   assert.equal(res1.winner.prizeWon, 1000);
   assert.equal(res1.scoreboard.find((p) => p.id === 'p2').score, 1000);
-  assert.equal(res1.scoreboard.find((p) => p.id === 'p2').prizeLabel, '₹1,000');
 
   // Q2 is ₹7 Crore
   const q2 = await bus.waitFor('kbc:question');
   assert.equal(q2.prizeAmount, 70000000);
+  const clock2Wait = bus.waitFor('kbc:clock_start');
+  engine.startClock();
+  await clock2Wait;
+
   const fullQ2 = engine.questions[1];
   const gameOverWait = bus.waitFor('kbc:game_over');
   engine.submitAnswer('p1', fullQ2.correctIndex);

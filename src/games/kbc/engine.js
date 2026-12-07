@@ -15,10 +15,11 @@ class KbcGameEngine {
     this.emit = emit;
     this.onGameFinished = onGameFinished;
 
-    this.getReadyMs = timingOverrides.getReadyMs ?? 2800;
+    this.getReadyMs = timingOverrides.getReadyMs ?? 2400;
+    this.readingFallbackMs = timingOverrides.readingFallbackMs ?? 16000;
     this.questionMs =
       timingOverrides.questionMs ?? (Number(room.gameSettings?.secondsPerQuestion) || 15) * 1000;
-    this.roundResultMs = timingOverrides.roundResultMs ?? 6500;
+    this.roundResultMs = timingOverrides.roundResultMs ?? 7200;
     this.language = room.gameSettings?.language || 'both';
 
     const requestedRounds = Number(room.gameSettings?.rounds) || 16;
@@ -37,7 +38,8 @@ class KbcGameEngine {
     }));
 
     this.currentRoundIndex = -1;
-    this.phase = 'idle'; // 'get_ready' | 'question' | 'round_result' | 'finished'
+    // 'idle' | 'get_ready' | 'reading' | 'question' | 'round_result' | 'finished'
+    this.phase = 'idle';
     this.questionStartedAt = 0;
     this.submissions = new Map();
     this.roundWinner = null;
@@ -53,7 +55,7 @@ class KbcGameEngine {
           name: slot.occupant.name,
           avatar: slot.occupant.avatar,
           isBot: slot.occupant.isBot,
-          score: 0, // Prize won in INR (₹)
+          score: 0,
           prizeLabel: '₹0',
           wins: 0,
           streak: 0,
@@ -136,13 +138,16 @@ class KbcGameEngine {
       scoreboard: this.getScoreboard(),
     });
 
-    this.schedule(() => this.startQuestion(), this.getReadyMs);
+    this.schedule(() => this.presentQuestion(), this.getReadyMs);
   }
 
-  startQuestion() {
+  /**
+   * Phase 1: Present the question on screen while Host reads it calmly in Hindi + English.
+   * Timer does NOT start until reading finishes (kbc:start_clock) or readingFallbackMs elapses.
+   */
+  presentQuestion() {
     this.clearAllTimers();
-    this.phase = 'question';
-    this.questionStartedAt = Date.now();
+    this.phase = 'reading';
     this.submissions.clear();
 
     const q = this.questions[this.currentRoundIndex];
@@ -162,8 +167,28 @@ class KbcGameEngine {
       options: q.options,
       optionsHi: q.optionsHi,
       timeLimitMs: this.questionMs,
-      startedAt: this.questionStartedAt,
+      clockRunning: false,
       scoreboard: this.getScoreboard(),
+    });
+
+    // Safety fallback so clock always starts even if host muted voice or disconnected
+    this.schedule(() => this.startClock(), this.readingFallbackMs);
+  }
+
+  /**
+   * Phase 2: Host finished reading the question — start the 15-second countdown & AI bots!
+   */
+  startClock() {
+    if (this.phase !== 'reading') return;
+    this.clearAllTimers();
+    this.phase = 'question';
+    this.questionStartedAt = Date.now();
+
+    const q = this.questions[this.currentRoundIndex];
+    this.emit('kbc:clock_start', {
+      roundNumber: this.currentRoundIndex + 1,
+      timeLimitMs: this.questionMs,
+      startedAt: this.questionStartedAt,
     });
 
     for (const player of this.getActivePlayers()) {
@@ -196,7 +221,7 @@ class KbcGameEngine {
 
   submitAnswer(playerId, optionIndex) {
     if (this.phase !== 'question') {
-      return { accepted: false, reason: 'Question is not active.' };
+      return { accepted: false, reason: 'Wait for the host to finish reading the question!' };
     }
     if (!this.playerStats.has(playerId)) {
       return { accepted: false, reason: 'Player is not in this match.' };

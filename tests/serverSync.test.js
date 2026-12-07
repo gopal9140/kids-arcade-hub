@@ -16,10 +16,10 @@ function waitForEvent(socket, event) {
   });
 }
 
-test('Real-time Socket.IO sync delivers bilingual question and awards ₹7 Crore prize after timer ends', async (t) => {
+test('Real-time Socket.IO sync waits for kbc:start_clock after reading and awards ₹7 Crore after timer ends', async (t) => {
   const { server, io } = createAppServer({
     port: 0,
-    timingOverrides: { getReadyMs: 15, questionMs: 180, roundResultMs: 25 },
+    timingOverrides: { getReadyMs: 15, readingFallbackMs: 500, questionMs: 180, roundResultMs: 25 },
   });
 
   let client1 = null;
@@ -74,8 +74,15 @@ test('Real-time Socket.IO sync delivers bilingual question and awards ₹7 Crore
 
   const [q1A, q1B] = await Promise.all([q1Promise1, q1Promise2]);
   assert.equal(q1A.id, q1B.id);
+  assert.equal(q1A.clockRunning, false);
   assert.ok(q1A.questionHi && q1A.optionsHi.length === 4);
   assert.equal(q1A.correctIndex, undefined);
+
+  // Host signals question reading completed -> clock starts on all clients
+  const clockWait1 = waitForEvent(client1, 'kbc:clock_start');
+  const clockWait2 = waitForEvent(client2, 'kbc:clock_start');
+  client1.emit('kbc:start_clock', { roundNumber: q1A.roundNumber });
+  await Promise.all([clockWait1, clockWait2]);
 
   const fullQ = QUESTIONS.find((q) => q.id === q1A.id);
   assert.ok(fullQ);
