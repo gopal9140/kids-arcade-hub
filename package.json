@@ -1,0 +1,24 @@
+{
+  "name": "kids-arcade-game",
+  "version": "1.0.0",
+  "description": "Real-time synced multiplayer & AI kids arcade hub (KBC Speed Quiz, Raja Mantri Chor Sipahi, Tik Tak Toe)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "keywords": [
+    "multiplayer",
+    "kids-game",
+    "socket.io",
+    "quiz"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "express": "^5.2.1",
+    "socket.io": "^4.8.3"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}

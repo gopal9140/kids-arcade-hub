@@ -1,0 +1,76 @@
+/**
+ * Central game catalog so the lobby menu and slot manager work uniformly
+ * across single-player, AI-filled, and real-time multiplayer games.
+ */
+const GAMES = {
+  kbc: {
+    id: 'kbc',
+    title: 'KBC Speed Quiz',
+    subtitle: 'Fastest Finger First',
+    icon: '🏆',
+    color: '#ff9f1c',
+    description:
+      'Random kid-friendly questions! Whoever clicks the right answer first wins the point.',
+    minPlayers: 1,
+    maxPlayers: 6,
+    supportsSinglePlayer: true,
+    supportsBots: true,
+    implemented: true,
+    defaultSettings: {
+      difficulty: 'mixed', // 'easy' | 'medium' | 'mixed'
+      category: 'all', // 'all' | 'animals' | 'space' | 'math' | 'gk'
+      rounds: 10,
+      secondsPerQuestion: 15,
+    },
+  },
+  chor_sipahi: {
+    id: 'chor_sipahi',
+    title: 'Raja Mantri Chor Sipahi',
+    subtitle: '4-Player Chit Classic',
+    icon: '👑',
+    color: '#9b5de5',
+    description:
+      'Secret chits are dealt! Raja reveals, and Mantri must catch the Chor before time runs out.',
+    minPlayers: 4,
+    maxPlayers: 4,
+    supportsSinglePlayer: true, // via 3 AI bots filling slots
+    supportsBots: true,
+    implemented: false,
+    branchHint: 'Branch: game/raja-mantri-chor-sipahi (Coming Next)',
+    defaultSettings: {
+      rounds: 5,
+    },
+  },
+  tiktak: {
+    id: 'tiktak',
+    title: 'Tik Tak Toe',
+    subtitle: 'Classic & Infinite 3-Piece',
+    icon: '❌',
+    color: '#00bbf9',
+    description:
+      'Fast 1v1 synced rounds against a friend or AI! Play Classic 3x3 or Infinite mode with no draws.',
+    minPlayers: 2,
+    maxPlayers: 2,
+    supportsSinglePlayer: true, // via 1 AI bot
+    supportsBots: true,
+    implemented: false,
+    branchHint: 'Branch: game/tic-tac-toe (Coming Next)',
+    defaultSettings: {
+      mode: 'infinite',
+    },
+  },
+};
+
+function getGameList() {
+  return Object.values(GAMES);
+}
+
+function getGameMeta(gameId) {
+  return GAMES[gameId] || null;
+}
+
+module.exports = {
+  GAMES,
+  getGameList,
+  getGameMeta,
+};

@@ -1,0 +1,294 @@
+const path = require('path');
+const http = require('http');
+const os = require('os');
+const express = require('express');
+const { Server } = require('socket.io');
+
+const { getGameList } = require('./games/registry');
+const { RoomManager } = require('./rooms/roomManager');
+const { KbcGameEngine } = require('./games/kbc/engine');
+
+const ALLOWED_REACTIONS = new Set(['🎉', '⚡', '🤔', '👏', '😂', '🔥', '👑', '💡']);
+
+function createAppServer({ port = Number(process.env.PORT) || 3000, timingOverrides = {} } = {}) {
+  const app = express();
+  const server = http.createServer(app);
+  const io = new Server(server);
+  const roomManager = new RoomManager();
+
+  app.use(express.static(path.join(__dirname, '..', 'public')));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, games: getGameList().length });
+  });
+
+  app.get('/api/games', (_req, res) => {
+    res.json({ games: getGameList() });
+  });
+
+  function broadcastRoom(room) {
+    io.to(room.code).emit('room:state', roomManager.serializeRoom(room));
+  }
+
+  io.on('connection', (socket) => {
+    socket.on('room:create', (payload = {}, ack) => {
+      // Leave any prior room cleanly
+      const prior = roomManager.removeSocket(socket.id);
+      if (prior?.room) broadcastRoom(prior.room);
+
+      const { playerName, avatar, gameId = 'kbc', botCount = 0, botDifficulty = 'medium' } = payload;
+      const res = roomManager.createRoom({
+        socketId: socket.id,
+        playerName,
+        avatar,
+        gameId,
+      });
+
+      const botsToAdd = Math.max(0, Math.min(Number(botCount) || 0, res.room.slots.length - 1));
+      for (let i = 0; i < botsToAdd; i++) {
+        roomManager.addBot({ socketId: socket.id, difficulty: botDifficulty });
+      }
+
+      socket.join(res.room.code);
+      const serialized = roomManager.serializeRoom(res.room);
+      broadcastRoom(res.room);
+      if (typeof ack === 'function') ack({ ok: true, room: serialized, playerId: socket.id });
+    });
+
+    socket.on('room:join', (payload = {}, ack) => {
+      const prior = roomManager.removeSocket(socket.id);
+      if (prior?.room) broadcastRoom(prior.room);
+
+      const { code, playerName, avatar } = payload;
+      const res = roomManager.joinRoom({
+        code,
+        socketId: socket.id,
+        playerName,
+        avatar,
+      });
+
+      if (!res.ok) {
+        if (typeof ack === 'function') ack({ ok: false, error: res.error });
+        return;
+      }
+
+      socket.join(res.room.code);
+      const serialized = roomManager.serializeRoom(res.room);
+      broadcastRoom(res.room);
+      if (typeof ack === 'function') ack({ ok: true, room: serialized, playerId: socket.id });
+    });
+
+    socket.on('room:leave', (_payload, ack) => {
+      const res = roomManager.removeSocket(socket.id);
+      if (res?.room) {
+        socket.leave(res.room.code);
+        broadcastRoom(res.room);
+      }
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
+    socket.on('room:select_game', (payload = {}, ack) => {
+      const res = roomManager.selectGame({ socketId: socket.id, gameId: payload.gameId });
+      if (!res.ok) {
+        if (typeof ack === 'function') ack({ ok: false, error: res.error });
+        return;
+      }
+      broadcastRoom(res.room);
+      if (typeof ack === 'function') ack({ ok: true, room: roomManager.serializeRoom(res.room) });
+    });
+
+    socket.on('room:update_settings', (payload = {}, ack) => {
+      const res = roomManager.updateSettings({
+        socketId: socket.id,
+        settings: payload.settings || {},
+      });
+      if (!res.ok) {
+        if (typeof ack === 'function') ack({ ok: false, error: res.error });
+        return;
+      }
+      broadcastRoom(res.room);
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
+    socket.on('room:add_bot', (payload = {}, ack) => {
+      const res = roomManager.addBot({
+        socketId: socket.id,
+        slotIndex: payload.slotIndex ?? null,
+        difficulty: payload.difficulty || 'medium',
+      });
+      if (!res.ok) {
+        if (typeof ack === 'function') ack({ ok: false, error: res.error });
+        return;
+      }
+      broadcastRoom(res.room);
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
+    socket.on('room:fill_bots', (payload = {}, ack) => {
+      const res = roomManager.fillEmptySlotsWithBots({
+        socketId: socket.id,
+        difficulty: payload.difficulty || 'medium',
+      });
+      if (!res.ok) {
+        if (typeof ack === 'function') ack({ ok: false, error: res.error });
+        return;
+      }
+      broadcastRoom(res.room);
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
+    socket.on('room:remove_occupant', (payload = {}, ack) => {
+      const res = roomManager.removeSlotOccupant({
+        socketId: socket.id,
+        slotIndex: Number(payload.slotIndex),
+      });
+      if (!res.ok) {
+        if (typeof ack === 'function') ack({ ok: false, error: res.error });
+        return;
+      }
+      if (res.removedPlayerId) {
+        const targetSocket = io.sockets.sockets.get(res.removedPlayerId);
+        if (targetSocket) {
+          targetSocket.leave(res.room.code);
+          targetSocket.emit('room:kicked', { reason: 'Removed by room host.' });
+        }
+      }
+      broadcastRoom(res.room);
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
+    socket.on('room:start_game', (_payload, ack) => {
+      const room = roomManager.getRoomBySocket(socket.id);
+      if (!room) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Room not found.' });
+        return;
+      }
+      if (room.hostId !== socket.id) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Only the host can start.' });
+        return;
+      }
+
+      const check = roomManager.canStartGame(room);
+      if (!check.ok) {
+        if (typeof ack === 'function') ack({ ok: false, error: check.reason });
+        return;
+      }
+
+      if (room.activeEngine && typeof room.activeEngine.destroy === 'function') {
+        room.activeEngine.destroy();
+      }
+
+      if (room.selectedGameId === 'kbc') {
+        const engine = new KbcGameEngine({
+          room,
+          emit: (event, data) => io.to(room.code).emit(event, data),
+          onGameFinished: () => broadcastRoom(room),
+          timingOverrides,
+        });
+        room.activeEngine = engine;
+        broadcastRoom(room);
+        engine.start();
+        if (typeof ack === 'function') ack({ ok: true });
+        return;
+      }
+
+      if (typeof ack === 'function') ack({ ok: false, error: 'Game not implemented yet.' });
+    });
+
+    socket.on('room:return_to_lobby', (_payload, ack) => {
+      const room = roomManager.getRoomBySocket(socket.id);
+      if (!room) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Room not found.' });
+        return;
+      }
+      if (room.hostId !== socket.id) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Only host can return to lobby.' });
+        return;
+      }
+      if (room.activeEngine && typeof room.activeEngine.destroy === 'function') {
+        room.activeEngine.destroy();
+      }
+      room.activeEngine = null;
+      room.status = 'lobby';
+      for (const slot of room.slots) {
+        if (slot.occupant) slot.occupant.score = 0;
+      }
+      broadcastRoom(room);
+      io.to(room.code).emit('room:back_to_lobby');
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
+    socket.on('room:reaction', (payload = {}) => {
+      const room = roomManager.getRoomBySocket(socket.id);
+      if (!room) return;
+      const emoji = String(payload.emoji || '');
+      if (!ALLOWED_REACTIONS.has(emoji)) return;
+
+      const slot = room.slots.find((s) => s.occupant && s.occupant.id === socket.id);
+      if (!slot || !slot.occupant) return;
+
+      io.to(room.code).emit('room:reaction', {
+        playerId: socket.id,
+        name: slot.occupant.name,
+        avatar: slot.occupant.avatar,
+        emoji,
+      });
+    });
+
+    socket.on('kbc:answer', (payload = {}, ack) => {
+      const room = roomManager.getRoomBySocket(socket.id);
+      if (!room || !room.activeEngine || room.selectedGameId !== 'kbc') {
+        if (typeof ack === 'function') ack({ accepted: false, reason: 'No active KBC game.' });
+        return;
+      }
+      const res = room.activeEngine.submitAnswer(socket.id, Number(payload.optionIndex));
+      if (typeof ack === 'function') ack(res);
+    });
+
+    socket.on('kbc:next', () => {
+      const room = roomManager.getRoomBySocket(socket.id);
+      if (!room || room.hostId !== socket.id || !room.activeEngine) return;
+      room.activeEngine.advanceNow();
+    });
+
+    socket.on('disconnect', () => {
+      const res = roomManager.removeSocket(socket.id);
+      if (res?.room) {
+        broadcastRoom(res.room);
+      }
+    });
+  });
+
+  function getLanUrls(boundPort) {
+    const nets = os.networkInterfaces();
+    const urls = [];
+    for (const ifaceList of Object.values(nets)) {
+      for (const net of ifaceList || []) {
+        if (net.family === 'IPv4' && !net.internal) {
+          urls.push(`http://${net.address}:${boundPort}`);
+        }
+      }
+    }
+    return urls;
+  }
+
+  return { app, server, io, roomManager, port, getLanUrls };
+}
+
+if (require.main === module) {
+  const instance = createAppServer();
+  instance.server.listen(instance.port, '0.0.0.0', () => {
+    const addr = instance.server.address();
+    const actualPort = typeof addr === 'object' && addr ? addr.port : instance.port;
+    console.log(`\n🎮 Kids Arcade Hub running!`);
+    console.log(`   Local:   http://localhost:${actualPort}`);
+    for (const url of instance.getLanUrls(actualPort)) {
+      console.log(`   Wi-Fi:   ${url}`);
+    }
+    console.log('');
+  });
+}
+
+module.exports = {
+  createAppServer,
+};

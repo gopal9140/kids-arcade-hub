@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kids Arcade Hub — Multiplayer &amp; AI Games</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="bg-shapes" aria-hidden="true">
+      <span class="shape s1"></span>
+      <span class="shape s2"></span>
+      <span class="shape s3"></span>
+    </div>
+
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-logo">🎮</span>
+        <div>
+          <h1>Kids Arcade Hub</h1>
+          <p class="brand-sub">Play Solo, vs AI Bots, or Synced with Friends!</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="soundToggleBtn" class="btn btn-pill btn-ghost" type="button" title="Toggle Sound">
+          🔊 Sound On
+        </button>
+        <button id="leaveRoomBtn" class="btn btn-pill btn-danger hidden" type="button">
+          🚪 Leave Room
+        </button>
+      </div>
+    </header>
+
+    <main class="container">
+      <div id="toastBanner" class="toast hidden" role="status" aria-live="polite"></div>
+
+      <!-- SCREEN 1: HOME & GAME MENU -->
+      <section id="homeScreen" class="screen">
+        <div class="card profile-card">
+          <div class="profile-grid">
+            <div class="field-group">
+              <label for="playerNameInput">Your Nickname</label>
+              <input
+                id="playerNameInput"
+                type="text"
+                maxlength="18"
+                placeholder="e.g. Aarav, Diya, Champ..."
+              />
+            </div>
+            <div class="field-group">
+              <label>Pick Your Avatar</label>
+              <div id="avatarPicker" class="avatar-picker"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-header">
+          <h2>🎯 Game Menu — Choose a Game</h2>
+          <span class="badge badge-info">Real-Time Sync + AI Bots</span>
+        </div>
+
+        <div id="homeGameMenu" class="game-menu-grid"></div>
+
+        <div class="play-modes-grid">
+          <div class="card mode-card">
+            <h3>🕹️ Play Single Player / vs AI</h3>
+            <p>Jump straight in alone or race smart AI bots—no waiting needed!</p>
+            <div class="inline-controls">
+              <label for="quickBotsCount">AI Bots:</label>
+              <select id="quickBotsCount">
+                <option value="0">0 (Solo Practice)</option>
+                <option value="1">1 AI Bot</option>
+                <option value="3" selected>3 AI Bots</option>
+                <option value="5">5 AI Bots</option>
+              </select>
+              <select id="quickBotDiff">
+                <option value="easy">Easy Bots</option>
+                <option value="medium" selected>Medium Bots</option>
+                <option value="smart">Smart Bots</option>
+              </select>
+            </div>
+            <button id="quickPlayBtn" class="btn btn-primary btn-lg" type="button">
+              ⚡ Play Now
+            </button>
+          </div>
+
+          <div class="card mode-card">
+            <h3>👨‍👩‍👧‍👦 Play with Friends (Room Code)</h3>
+            <p>Create a room and share the 4-letter code, or join a friend’s room!</p>
+            <div class="join-row">
+              <button id="createRoomBtn" class="btn btn-secondary" type="button">
+                ➕ Create Room
+              </button>
+              <div class="join-input-wrap">
+                <input
+                  id="joinCodeInput"
+                  type="text"
+                  maxlength="4"
+                  placeholder="CODE"
+                  aria-label="Room Code"
+                />
+                <button id="joinRoomBtn" class="btn btn-accent" type="button">Join</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 2: LOBBY WITH GAME MENU & MEMBER SLOTS -->
+      <section id="lobbyScreen" class="screen hidden">
+        <div class="card lobby-header-card">
+          <div>
+            <span class="badge badge-purple" id="lobbyGameBadge">🏆 KBC Speed Quiz</span>
+            <h2 id="lobbyTitle">Game Lobby</h2>
+            <p id="lobbySubtitle" class="muted">
+              Fill slots with friends using the code, add AI bots, or start solo!
+            </p>
+          </div>
+          <div class="room-code-box">
+            <span class="room-code-label">ROOM CODE</span>
+            <div class="room-code-value" id="lobbyRoomCode">----</div>
+            <button id="copyCodeBtn" class="btn btn-pill btn-ghost" type="button">
+              📋 Copy Code
+            </button>
+          </div>
+        </div>
+
+        <div class="lobby-layout">
+          <div class="card">
+            <div class="card-head">
+              <h3>🪑 Player &amp; AI Slots</h3>
+              <div id="botToolbar" class="inline-controls">
+                <select id="lobbyBotDiff" aria-label="AI Bot Difficulty">
+                  <option value="easy">Easy AI</option>
+                  <option value="medium" selected>Medium AI</option>
+                  <option value="smart">Smart AI</option>
+                </select>
+                <button id="fillBotsBtn" class="btn btn-pill btn-secondary" type="button">
+                  🤖 Fill Empty Slots
+                </button>
+              </div>
+            </div>
+            <div id="slotsGrid" class="slots-grid"></div>
+          </div>
+
+          <div class="lobby-side">
+            <div class="card">
+              <h3>🎲 Switch Game</h3>
+              <div id="lobbyGameSwitcher" class="mini-game-list"></div>
+            </div>
+
+            <div class="card" id="kbcSettingsCard">
+              <h3>⚙️ Quiz Settings</h3>
+              <div class="settings-form">
+                <label>
+                  Difficulty
+                  <select id="settingDifficulty">
+                    <option value="mixed">Mixed (All Ages)</option>
+                    <option value="easy">Easy (Ages 6–9)</option>
+                    <option value="medium">Medium (Ages 10–14)</option>
+                  </select>
+                </label>
+                <label>
+                  Topic
+                  <select id="settingCategory">
+                    <option value="all">All Topics</option>
+                    <option value="animals">🐾 Animals &amp; Nature</option>
+                    <option value="space">🚀 Space &amp; Science</option>
+                    <option value="math">🔢 Math &amp; Logic</option>
+                    <option value="gk">🌍 India &amp; World GK</option>
+                  </select>
+                </label>
+                <label>
+                  Questions
+                  <select id="settingRounds">
+                    <option value="5">5 Questions</option>
+                    <option value="10" selected>10 Questions</option>
+                    <option value="15">15 Questions</option>
+                  </select>
+                </label>
+                <label>
+                  Timer
+                  <select id="settingSeconds">
+                    <option value="10">10 seconds</option>
+                    <option value="15" selected>15 seconds</option>
+                    <option value="20">20 seconds</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div class="start-box">
+              <p id="startStatusText" class="muted"></p>
+              <button id="startGameBtn" class="btn btn-primary btn-xl" type="button">
+                🚀 Start Game
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 3: KBC FASTEST-FINGER QUIZ ARENA -->
+      <section id="kbcScreen" class="screen hidden">
+        <div class="kbc-top-strip card">
+          <div class="kbc-progress">
+            <span id="kbcRoundBadge" class="badge badge-info">Question 1 / 10</span>
+            <span id="kbcCatBadge" class="badge badge-purple">Space</span>
+            <span id="kbcDiffBadge" class="badge badge-gold">Easy</span>
+          </div>
+          <div class="timer-wrap">
+            <div class="timer-bar-bg">
+              <div id="kbcTimerBar" class="timer-bar-fill"></div>
+            </div>
+            <span id="kbcTimerText" class="timer-text">15s</span>
+          </div>
+        </div>
+
+        <div id="kbcScoreboard" class="scoreboard-strip"></div>
+
+        <!-- Get Ready State -->
+        <div id="kbcReadyPanel" class="card center-panel hidden">
+          <div class="pulse-emoji">⚡</div>
+          <h2 id="kbcReadyTitle">Get Ready!</h2>
+          <p class="muted">First player to tap the right answer wins the point!</p>
+        </div>
+
+        <!-- Active Question Panel -->
+        <div id="kbcQuestionPanel" class="card kbc-question-card hidden">
+          <h2 id="kbcQuestionText" class="question-text">Question loads here...</h2>
+          <div id="kbcLockBanner" class="lock-banner hidden">
+            🙈 Oops! Wrong answer — your buttons are locked for this question!
+          </div>
+          <div id="kbcOptionsGrid" class="options-grid"></div>
+        </div>
+
+        <!-- Round Result Overlay Card -->
+        <div id="kbcResultPanel" class="card kbc-result-card hidden">
+          <div id="kbcResultEmoji" class="result-emoji">🎉</div>
+          <h2 id="kbcResultHeadline">Round Winner!</h2>
+          <p id="kbcCorrectAnswerLine" class="correct-line"></p>
+          <div id="kbcFunFact" class="fun-fact-box"></div>
+          <div class="result-actions">
+            <button id="kbcNextBtn" class="btn btn-primary hidden" type="button">
+              Next Question ➡️
+            </button>
+          </div>
+        </div>
+
+        <!-- Safe Emoji Reaction Bar -->
+        <div class="reaction-bar card">
+          <span class="muted">Reactions:</span>
+          <div id="reactionButtons" class="reaction-buttons"></div>
+          <div id="reactionFeed" class="reaction-feed"></div>
+        </div>
+      </section>
+
+      <!-- SCREEN 4: PODIUM / GAME OVER -->
+      <section id="podiumScreen" class="screen hidden">
+        <div class="card podium-card">
+          <div class="trophy-hero">🏆</div>
+          <h2 id="podiumTitle">Match Complete!</h2>
+          <p id="podiumSubtitle" class="muted">Great job everyone!</p>
+
+          <div id="podiumStandings" class="podium-standings"></div>
+          <div id="podiumAwards" class="awards-row"></div>
+
+          <div class="podium-actions">
+            <button id="playAgainBtn" class="btn btn-primary btn-lg hidden" type="button">
+              🔁 Play Again
+            </button>
+            <button id="backToLobbyBtn" class="btn btn-secondary btn-lg hidden" type="button">
+              🎲 Back to Game Menu
+            </button>
+            <p id="waitingHostNote" class="muted hidden">
+              Waiting for the room host to start another match...
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/sound.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>
