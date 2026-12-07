@@ -589,11 +589,26 @@ function connectSocket() {
         ? '🔥 Jackpot Sawaal! Taiyaar Ho Jaiye!'
         : `Get Ready for ${prizeLabel}!`;
     const soloPlayer = (data.scoreboard || []).length === 1 ? data.scoreboard[0] : null;
-    const greetingPrefix = soloPlayer ? `Namaskar ${withJi(soloPlayer.name)}! ` : 'Namaskar! ';
-    const greetingHindi = soloPlayer ? `नमस्कार ${withJiHi(soloPlayer.name)}! ` : '';
-    const greetingHinglish = soloPlayer ? `Namaskar ${withJi(soloPlayer.name)}! ` : '';
+    const isFirstQuestion = data.roundNumber === 1;
+    const greetingPrefix = isFirstQuestion
+      ? soloPlayer
+        ? `Namaskar ${withJi(soloPlayer.name)}! `
+        : 'Namaskar! '
+      : soloPlayer
+      ? `${withJi(soloPlayer.name)}, `
+      : '';
+    const greetingHindi = isFirstQuestion
+      ? soloPlayer
+        ? `नमस्कार ${withJiHi(soloPlayer.name)}! `
+        : 'नमस्कार! '
+      : soloPlayer
+      ? `${withJiHi(soloPlayer.name)}, `
+      : '';
+    const greetingHinglish = greetingPrefix;
+    const qLabelHi = isFirstQuestion ? 'पहला सवाल' : 'अगला सवाल';
+    const qLabelEn = isFirstQuestion ? 'Pehla sawaal' : 'Agla sawaal';
 
-    els.kbcHostStatus.textContent = `${greetingPrefix}Agla sawaal ${prizeLabel} ke liye...`;
+    els.kbcHostStatus.textContent = `${greetingPrefix}${qLabelEn} ${prizeLabel} ke liye...`;
     els.kbcReadyPanel.classList.remove('hidden');
     els.kbcQuestionPanel.classList.add('hidden');
     els.kbcResultPanel.classList.add('hidden');
@@ -604,8 +619,8 @@ function connectSocket() {
     window.soundFX.speakSequence(
       [
         {
-          text: `${greetingHindi}अगला सवाल, ${prizeLabel} के लिए! तैयार हो जाइए।`,
-          hinglishText: `${greetingHinglish}Agla sawaal, ${spokenPrize} ke liye! Taiyaar ho jaiye.`,
+          text: `${greetingHindi}${qLabelHi}, ${prizeLabel} के लिए! तैयार हो जाइए।`,
+          hinglishText: `${greetingHinglish}${qLabelEn}, ${spokenPrize} ke liye! Taiyaar ho jaiye.`,
           lang: 'hi-IN',
           semitones: -3.4,
           speed: 1.18,
@@ -803,12 +818,19 @@ function connectSocket() {
       btn.disabled = true;
     });
 
+    const isSoloLocked = data.endedReason === 'solo_locked';
+    const checkPromptEn = isSoloLocked
+      ? 'Computer mahashay, batayein iska sahi jawaab kya hai?'
+      : 'Samay samapt! Computer mahashay, batayein iska sahi jawaab kya hai?';
+    const checkPromptHi = isSoloLocked
+      ? 'कंप्यूटर महाशय, बताइए इसका सही जवाब क्या है?'
+      : 'समय समाप्त! कंप्यूटर महाशय, बताइए इसका सही जवाब क्या है?';
+
     els.kbcQuestionPanel.classList.remove('hidden');
     els.kbcResultPanel.classList.remove('hidden');
     els.kbcStartClockNowBtn.classList.add('hidden');
     els.kbcLockStatusBanner.classList.add('hidden');
-    els.kbcHostStatus.textContent =
-      'Samay samapt! Computer mahashay, batayein iska sahi jawaab kya hai?';
+    els.kbcHostStatus.textContent = checkPromptEn;
     els.kbcResultEmoji.textContent = '🖥️';
     els.kbcResultHeadline.textContent = 'Computer mahashay, batayein iska sahi jawaab kya hai?';
     els.kbcCorrectAnswerLine.textContent = 'Checking locked option...';
@@ -822,8 +844,8 @@ function connectSocket() {
     window.soundFX.speakSequence(
       [
         {
-          text: 'समय समाप्त! कंप्यूटर महाशय, बताइए इसका सही जवाब क्या है?',
-          hinglishText: 'Samay samapt! Computer mahashay, batayein iska sahi jawaab kya hai?',
+          text: checkPromptHi,
+          hinglishText: checkPromptEn,
           lang: 'hi-IN',
           semitones: -3.4,
           speed: 1.18,

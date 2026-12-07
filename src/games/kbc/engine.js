@@ -278,13 +278,13 @@ class KbcGameEngine {
     if (isSoloImmediate) {
       // Playing alone: stop the countdown timer and proceed to reveal after lock voice
       this.clearAllTimers();
-      this.schedule(() => this.endRound(), this.soloLockDelayMs);
+      this.schedule(() => this.endRound('solo_locked'), this.soloLockDelayMs);
     }
 
     return { accepted: true, lockedOption: optionIndex, responseTimeMs, soloImmediate: isSoloImmediate };
   }
 
-  endRound() {
+  endRound(endedReason = 'timeout') {
     if (this.phase !== 'question') return;
     this.clearAllTimers();
     this.phase = 'round_result';
@@ -392,6 +392,7 @@ class KbcGameEngine {
     this.emit('kbc:round_result', {
       roundNumber: this.currentRoundIndex + 1,
       totalRounds: this.questions.length,
+      endedReason,
       prizeAmount: q.prizeAmount,
       prizeLabel: q.prizeLabel,
       language: this.language,

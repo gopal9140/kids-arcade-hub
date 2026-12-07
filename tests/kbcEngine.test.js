@@ -171,6 +171,7 @@ test('Solo KBC drops to ₹0 if lost before ₹40K, and locks Safe Padav ₹40K 
   assert.equal(ansA1.soloImmediate, true);
   const res1 = await rWait;
   assert.ok(Date.now() - lockStart < 1000, 'Solo mode should stop timer and reveal immediately');
+  assert.equal(res1.endedReason, 'solo_locked');
   assert.equal(res1.scoreboard[0].score, 1000);
 
   qWait = busA.waitFor('kbc:question');
