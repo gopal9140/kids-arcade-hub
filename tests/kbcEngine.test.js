@@ -77,7 +77,7 @@ test('KBC has 5,000+ unique bilingual questions, progressive ₹7 Crore ladder, 
   assert.equal(overlap.length, 0, 'Consecutive matches should not repeat questions');
 });
 
-test('KbcGameEngine eliminates wrong-answer players while survivors continue to ₹7 Crore', async () => {
+test('KbcGameEngine multiplayer blocks claimed options, keeps players active, and crowns highest-prize winner', async () => {
   const rm = new RoomManager();
   const { room } = rm.createRoom({ socketId: 'p1', playerName: 'Aarav', gameId: 'kbc' });
   rm.joinRoom({ code: room.code, socketId: 'p2', playerName: 'Diya' });
@@ -104,17 +104,33 @@ test('KbcGameEngine eliminates wrong-answer players while survivors continue to 
   await clock1Wait;
 
   const wrongIdx = (fullQ1.correctIndex + 1) % 4;
-  engine.submitAnswer('p1', wrongIdx); // P1 wrong -> will be eliminated
+  const wrongIdx2 = (fullQ1.correctIndex + 2) % 4;
+
+  const lock1Wait = bus.waitFor('kbc:player_locked');
+  assert.equal(engine.submitAnswer('p1', wrongIdx).accepted, true); // P1 claims wrongIdx first -> NOT eliminated
+  const lock1 = await lock1Wait;
+  assert.equal(lock1.claimedOptions[wrongIdx].name, 'Aarav');
+
+  // Another player cannot pick the option already blocked by P1
+  const blockedWrong = engine.submitAnswer('p2', wrongIdx);
+  assert.equal(blockedWrong.accepted, false);
+  assert.match(blockedWrong.reason, /Aarav/);
+
   const res1Wait = bus.waitFor('kbc:round_result');
-  engine.submitAnswer('p2', fullQ1.correctIndex);
+  assert.equal(engine.submitAnswer('p2', fullQ1.correctIndex).accepted, true);
 
+  // Third player cannot pick option already blocked by P2, must pick another unclaimed option
   await new Promise((r) => setTimeout(r, 25));
-  engine.submitAnswer('p3', fullQ1.correctIndex);
+  const blockedCorrect = engine.submitAnswer('p3', fullQ1.correctIndex);
+  assert.equal(blockedCorrect.accepted, false);
+  assert.match(blockedCorrect.reason, /Diya/);
+  assert.equal(engine.submitAnswer('p3', wrongIdx2).accepted, true);
 
+  // Multiplayer waits for timer end before revealing result & winner
   const res1 = await res1Wait;
   assert.equal(res1.winner.id, 'p2');
   assert.equal(res1.winner.prizeWon, 1000);
-  assert.deepEqual(res1.eliminatedPlayerIds, ['p1']);
+  assert.deepEqual(res1.eliminatedPlayerIds, []);
 
   const q2Wait = bus.waitFor('kbc:question');
   engine.signalResultDone();
@@ -125,13 +141,14 @@ test('KbcGameEngine eliminates wrong-answer players while survivors continue to 
   engine.startClock();
   await clock2Wait;
 
-  // Eliminated player p1 cannot submit on Q2
+  // Wrong-answer player p1 is still active on Q2 in multiplayer and can keep playing
   const fullQ2 = engine.questions[1];
-  assert.equal(engine.submitAnswer('p1', fullQ2.correctIndex).accepted, false);
+  const p1WrongQ2 = (fullQ2.correctIndex + 1) % 4;
+  assert.equal(engine.submitAnswer('p1', p1WrongQ2).accepted, true);
 
-  // Survivor p2 answers Q2 right and wins ₹7 Crore
+  // P2 answers Q2 right and wins after timer ends; highest cumulative ₹ wins
   const gameOverWait = bus.waitFor('kbc:game_over');
-  engine.submitAnswer('p2', fullQ2.correctIndex);
+  assert.equal(engine.submitAnswer('p2', fullQ2.correctIndex).accepted, true);
 
   const gameOverEvt = await gameOverWait;
   assert.equal(engine.phase, 'finished');

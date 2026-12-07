@@ -46,9 +46,9 @@ test('RoomManager supports single-player KBC and slot-based multiplayer with AI 
 test('RoomManager blocks selecting unimplemented games from starting', () => {
   const rm = new RoomManager();
   const { room } = rm.createRoom({ socketId: 's1', playerName: 'Host', gameId: 'kbc' });
-  const sw = rm.selectGame({ socketId: 's1', gameId: 'chor_sipahi' });
+  const sw = rm.selectGame({ socketId: 's1', gameId: 'tiktak' });
   assert.equal(sw.ok, true);
-  assert.equal(room.slots.length, 4);
+  assert.equal(room.slots.length, 2);
   const check = rm.canStartGame(room);
   assert.equal(check.ok, false);
 });

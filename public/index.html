@@ -201,6 +201,29 @@
               </div>
             </div>
 
+            <div class="card hidden" id="chorSipahiSettingsCard">
+              <h3>👑 Raja Mantri Settings</h3>
+              <div class="settings-form">
+                <label>
+                  Rounds
+                  <select id="csSettingRounds">
+                    <option value="3">3 Rounds</option>
+                    <option value="5" selected>5 Rounds</option>
+                    <option value="7">7 Rounds</option>
+                    <option value="10">10 Rounds</option>
+                  </select>
+                </label>
+                <label>
+                  Guess Timer
+                  <select id="csSettingSeconds">
+                    <option value="15">15 seconds</option>
+                    <option value="20" selected>20 seconds</option>
+                    <option value="30">30 seconds</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
             <div class="start-box">
               <p id="startStatusText" class="muted"></p>
               <button id="startGameBtn" class="btn btn-primary btn-xl" type="button">
@@ -333,6 +356,75 @@
             </div>
             <ul id="kbcLadderList" class="kbc-ladder-list"></ul>
           </aside>
+        </div>
+      </section>
+
+      <!-- SCREEN 3B: RAJA MANTRI CHOR SIPAHI ROYAL COURT -->
+      <section id="chorSipahiScreen" class="screen hidden cs-arena">
+        <div class="cs-header card">
+          <div>
+            <div class="kbc-show-title">👑 RAJA MANTRI CHOR SIPAHI</div>
+            <div class="kbc-meta-badges">
+              <span id="csRoundBadge" class="kbc-tag">Round 1 / 5</span>
+              <span id="csPhaseBadge" class="kbc-tag kbc-prize-tag">SHUFFLING CHITS</span>
+            </div>
+          </div>
+          <div class="timer-wrap">
+            <div class="timer-bar-bg">
+              <div id="csTimerBar" class="timer-bar-fill"></div>
+            </div>
+            <span id="csTimerText" class="timer-text">--</span>
+          </div>
+        </div>
+
+        <div class="cs-secret-banner card" id="csSecretBanner">
+          <div class="cs-chit-pill">
+            <span id="csMyChitIcon" class="cs-chit-icon">📜</span>
+            <div>
+              <div class="muted" style="font-size:0.74rem">YOUR SECRET CHIT (PARCHI)</div>
+              <div id="csMyChitTitle" class="cs-chit-title">Waiting for chit...</div>
+            </div>
+          </div>
+          <button id="csToggleHideBtn" class="btn btn-pill btn-ghost" type="button">
+            🙈 Hide
+          </button>
+        </div>
+
+        <!-- Primary Mobile Action Prompt -->
+        <div id="csActionCard" class="cs-action-card">
+          <div id="csBannerMessage" class="cs-action-text">
+            Shuffling 4 secret chits...
+          </div>
+          <button id="csDeclareRajaBtn" class="btn btn-primary btn-lg cs-raja-cta hidden" type="button">
+            👑 Tap to Reveal: Mera Mantri Kaun?
+          </button>
+        </div>
+
+        <!-- Tossing Parchis (Folded Paper Chits) Animation Stage -->
+        <div id="csTossStage" class="cs-toss-stage hidden" aria-hidden="true">
+          <div class="cs-parchi p1">📜<span>PARCHI</span></div>
+          <div class="cs-parchi p2">📜<span>PARCHI</span></div>
+          <div class="cs-parchi p3">📜<span>PARCHI</span></div>
+          <div class="cs-parchi p4">📜<span>PARCHI</span></div>
+        </div>
+
+        <!-- Known Roles Strip (Raja + Mantri compact on phone during guessing) -->
+        <div id="csKnownRow" class="cs-known-row hidden"></div>
+
+        <!-- Suspects / Court Cards -->
+        <div id="csCourtGrid" class="cs-court-grid"></div>
+
+        <div id="csRoundResultBox" class="card cs-result-box hidden">
+          <h3 id="csResultHeadline">Round Result</h3>
+          <p id="csResultSub" class="muted"></p>
+          <button id="csNextRoundBtn" class="btn btn-primary btn-lg hidden" type="button">
+            Next Round ➡️
+          </button>
+        </div>
+
+        <div class="cs-bluff-bar card">
+          <span class="muted" style="font-size:0.84rem;font-weight:700">💬 Send Clue / Bluff:</span>
+          <div id="csBluffButtons" class="cs-bluff-grid"></div>
         </div>
       </section>
 

@@ -7,6 +7,7 @@ const { Server } = require('socket.io');
 const { getGameList } = require('./games/registry');
 const { RoomManager } = require('./rooms/roomManager');
 const { KbcGameEngine } = require('./games/kbc/engine');
+const { ChorSipahiEngine } = require('./games/chorSipahi/engine');
 const { synthesizeSpeech } = require('./tts/neuralTts');
 
 const ALLOWED_REACTIONS = new Set(['🎉', '⚡', '🤔', '👏', '😂', '🔥', '👑', '💡']);
@@ -211,6 +212,21 @@ function createAppServer({ port = Number(process.env.PORT) || 3000, timingOverri
         return;
       }
 
+      if (room.selectedGameId === 'chor_sipahi') {
+        const engine = new ChorSipahiEngine({
+          room,
+          emitToRoom: (event, data) => io.to(room.code).emit(event, data),
+          emitToPlayer: (playerId, event, data) => io.to(playerId).emit(event, data),
+          onGameFinished: () => broadcastRoom(room),
+          timingOverrides,
+        });
+        room.activeEngine = engine;
+        broadcastRoom(room);
+        engine.start();
+        if (typeof ack === 'function') ack({ ok: true });
+        return;
+      }
+
       if (typeof ack === 'function') ack({ ok: false, error: 'Game not implemented yet.' });
     });
 
@@ -289,6 +305,38 @@ function createAppServer({ port = Number(process.env.PORT) || 3000, timingOverri
     });
 
     socket.on('kbc:next', () => {
+      const room = roomManager.getRoomBySocket(socket.id);
+      if (!room || room.hostId !== socket.id || !room.activeEngine) return;
+      room.activeEngine.advanceNow();
+    });
+
+    socket.on('cs:declare_raja', (_payload, ack) => {
+      const room = roomManager.getRoomBySocket(socket.id);
+      if (!room || !room.activeEngine || room.selectedGameId !== 'chor_sipahi') {
+        if (typeof ack === 'function') ack({ accepted: false, reason: 'No active game.' });
+        return;
+      }
+      const res = room.activeEngine.declareRaja(socket.id);
+      if (typeof ack === 'function') ack(res);
+    });
+
+    socket.on('cs:guess', (payload = {}, ack) => {
+      const room = roomManager.getRoomBySocket(socket.id);
+      if (!room || !room.activeEngine || room.selectedGameId !== 'chor_sipahi') {
+        if (typeof ack === 'function') ack({ accepted: false, reason: 'No active game.' });
+        return;
+      }
+      const res = room.activeEngine.submitGuess(socket.id, payload.suspectId);
+      if (typeof ack === 'function') ack(res);
+    });
+
+    socket.on('cs:bluff', (payload = {}) => {
+      const room = roomManager.getRoomBySocket(socket.id);
+      if (!room || !room.activeEngine || room.selectedGameId !== 'chor_sipahi') return;
+      room.activeEngine.sendBluff(socket.id, payload.presetKey);
+    });
+
+    socket.on('cs:next', () => {
       const room = roomManager.getRoomBySocket(socket.id);
       if (!room || room.hostId !== socket.id || !room.activeEngine) return;
       room.activeEngine.advanceNow();

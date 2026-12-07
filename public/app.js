@@ -10,11 +10,19 @@ const state = {
   selectedHomeGameId: 'kbc',
   selectedAvatar: AVATARS[0],
   room: null,
+  csTimerInterval: null,
+  csLastTickSec: null,
+  csSecretChit: null,
+  csChitHidden: false,
+  csBluffsByPlayer: new Map(),
+  csLatestScoreboard: [],
+  csPhaseState: null,
   timerInterval: null,
   revealTimeout: null,
   lastTickSec: null,
   clockRunning: false,
   myLockedOption: null,
+  claimedOptions: {},
   latestScoreboard: [],
   latestLockedIds: new Set(),
 };
@@ -23,6 +31,7 @@ const els = {
   homeScreen: document.getElementById('homeScreen'),
   lobbyScreen: document.getElementById('lobbyScreen'),
   kbcScreen: document.getElementById('kbcScreen'),
+  chorSipahiScreen: document.getElementById('chorSipahiScreen'),
   podiumScreen: document.getElementById('podiumScreen'),
   toastBanner: document.getElementById('toastBanner'),
   voiceToggleBtn: document.getElementById('voiceToggleBtn'),
@@ -50,6 +59,9 @@ const els = {
   slotsGrid: document.getElementById('slotsGrid'),
   lobbyGameSwitcher: document.getElementById('lobbyGameSwitcher'),
   kbcSettingsCard: document.getElementById('kbcSettingsCard'),
+  chorSipahiSettingsCard: document.getElementById('chorSipahiSettingsCard'),
+  csSettingRounds: document.getElementById('csSettingRounds'),
+  csSettingSeconds: document.getElementById('csSettingSeconds'),
   settingLanguage: document.getElementById('settingLanguage'),
   settingDifficulty: document.getElementById('settingDifficulty'),
   settingCategory: document.getElementById('settingCategory'),
@@ -86,6 +98,24 @@ const els = {
   kbcNextBtn: document.getElementById('kbcNextBtn'),
   reactionButtons: document.getElementById('reactionButtons'),
   reactionFeed: document.getElementById('reactionFeed'),
+
+  csRoundBadge: document.getElementById('csRoundBadge'),
+  csPhaseBadge: document.getElementById('csPhaseBadge'),
+  csTimerBar: document.getElementById('csTimerBar'),
+  csTimerText: document.getElementById('csTimerText'),
+  csMyChitIcon: document.getElementById('csMyChitIcon'),
+  csMyChitTitle: document.getElementById('csMyChitTitle'),
+  csToggleHideBtn: document.getElementById('csToggleHideBtn'),
+  csDeclareRajaBtn: document.getElementById('csDeclareRajaBtn'),
+  csBannerMessage: document.getElementById('csBannerMessage'),
+  csTossStage: document.getElementById('csTossStage'),
+  csKnownRow: document.getElementById('csKnownRow'),
+  csCourtGrid: document.getElementById('csCourtGrid'),
+  csRoundResultBox: document.getElementById('csRoundResultBox'),
+  csResultHeadline: document.getElementById('csResultHeadline'),
+  csResultSub: document.getElementById('csResultSub'),
+  csNextRoundBtn: document.getElementById('csNextRoundBtn'),
+  csBluffButtons: document.getElementById('csBluffButtons'),
 
   podiumTitle: document.getElementById('podiumTitle'),
   podiumSubtitle: document.getElementById('podiumSubtitle'),
@@ -128,6 +158,10 @@ function clearTimers() {
     clearInterval(state.timerInterval);
     state.timerInterval = null;
   }
+  if (state.csTimerInterval) {
+    clearInterval(state.csTimerInterval);
+    state.csTimerInterval = null;
+  }
   if (state.revealTimeout) {
     clearTimeout(state.revealTimeout);
     state.revealTimeout = null;
@@ -142,6 +176,7 @@ function showScreen(name) {
   els.homeScreen.classList.toggle('hidden', name !== 'home');
   els.lobbyScreen.classList.toggle('hidden', name !== 'lobby');
   els.kbcScreen.classList.toggle('hidden', name !== 'kbc');
+  els.chorSipahiScreen.classList.toggle('hidden', name !== 'chor_sipahi');
   els.podiumScreen.classList.toggle('hidden', name !== 'podium');
   els.leaveRoomBtn.classList.toggle('hidden', name === 'home');
   if (name !== 'kbc') {
@@ -221,6 +256,11 @@ function renderHomeGameMenu() {
         return;
       }
       state.selectedHomeGameId = game.id;
+      if (game.id === 'chor_sipahi') {
+        els.quickBotsCount.value = '3';
+      } else if (game.id === 'kbc') {
+        els.quickBotsCount.value = '0';
+      }
       window.soundFX.playPop();
       renderHomeGameMenu();
     });
@@ -243,6 +283,7 @@ function renderLobby() {
 
   els.botToolbar.classList.toggle('hidden', !host);
   els.kbcSettingsCard.classList.toggle('hidden', room.selectedGameId !== 'kbc');
+  els.chorSipahiSettingsCard.classList.toggle('hidden', room.selectedGameId !== 'chor_sipahi');
 
   if (room.selectedGameId === 'kbc' && room.gameSettings) {
     els.settingLanguage.value = room.gameSettings.language || 'both';
@@ -251,12 +292,18 @@ function renderLobby() {
     els.settingRounds.value = String(room.gameSettings.rounds || 16);
     els.settingSeconds.value = String(room.gameSettings.secondsPerQuestion || 15);
   }
+  if (room.selectedGameId === 'chor_sipahi' && room.gameSettings) {
+    els.csSettingRounds.value = String(room.gameSettings.rounds || 5);
+    els.csSettingSeconds.value = String(room.gameSettings.guessSeconds || 20);
+  }
   [
     els.settingLanguage,
     els.settingDifficulty,
     els.settingCategory,
     els.settingRounds,
     els.settingSeconds,
+    els.csSettingRounds,
+    els.csSettingSeconds,
   ].forEach((el) => {
     el.disabled = !host;
   });
@@ -351,13 +398,15 @@ function renderLobby() {
   els.startGameBtn.disabled = !room.canStart;
   if (host) {
     const modeNote =
-      occupiedCount === 1 ? 'Solo Mode — No Bots' : `${occupiedCount} Players (${botCount} AI)`;
+      occupiedCount === 1
+        ? 'Solo Mode — No Bots'
+        : `${occupiedCount} Players (${botCount} AI)`;
     els.startGameBtn.textContent = `🚀 Start ${meta.title} (${modeNote})`;
     els.startStatusText.textContent = room.canStart
       ? occupiedCount === 1
         ? 'Solo mode ready! Only you will play and answer.'
         : 'Ready! Start now or wait for more friends.'
-      : room.startReason;
+      : `${room.startReason} (Click 🤖 Fill Empty Slots to add AI bots!)`;
   } else {
     els.startStatusText.textContent = `Waiting for host to start ${meta.title}...`;
   }
@@ -461,6 +510,183 @@ function renderReactionsBar() {
   }
 }
 
+const CS_BLUFFS = [
+  { key: 'innocent', label: '😇 Main Sipahi hoon!' },
+  { key: 'pointing', label: '👉 Dusra Chor hai!' },
+  { key: 'nervous', label: '🤔 Mujh par shaq mat karo!' },
+  { key: 'hurry', label: '⏱️ Jaldi pakdo!' },
+];
+
+function renderCsBluffButtons() {
+  els.csBluffButtons.innerHTML = '';
+  CS_BLUFFS.forEach((b) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-pill btn-ghost';
+    btn.textContent = b.label;
+    btn.addEventListener('click', () => {
+      state.socket.emit('cs:bluff', { presetKey: b.key });
+    });
+    els.csBluffButtons.appendChild(btn);
+  });
+}
+
+function renderCsSecretChit() {
+  if (!state.csSecretChit) {
+    els.csMyChitIcon.textContent = '📜';
+    els.csMyChitTitle.textContent = 'Waiting for chit...';
+    return;
+  }
+  if (state.csChitHidden) {
+    els.csMyChitIcon.textContent = '🙈';
+    els.csMyChitTitle.textContent = 'Hidden (Tap Peek to view)';
+    els.csToggleHideBtn.textContent = '👁️ Peek';
+  } else {
+    const r = state.csSecretChit.role;
+    els.csMyChitIcon.textContent = r.icon;
+    els.csMyChitTitle.textContent = `${r.label} (${r.labelHi}) — ${r.points} pts`;
+    els.csToggleHideBtn.textContent = '🙈 Hide';
+  }
+}
+
+function startCsTimer(timeLimitMs, startedAt) {
+  if (state.csTimerInterval) {
+    clearInterval(state.csTimerInterval);
+    state.csTimerInterval = null;
+  }
+  state.csLastTickSec = null;
+  const update = () => {
+    const remaining = Math.max(0, timeLimitMs - (Date.now() - startedAt));
+    const pct = Math.max(0, Math.min(100, (remaining / timeLimitMs) * 100));
+    const sec = Math.max(0, Math.ceil(remaining / 1000));
+    els.csTimerBar.style.width = `${pct}%`;
+    els.csTimerText.textContent = `${sec}s`;
+
+    if (sec > 0 && sec !== state.csLastTickSec) {
+      state.csLastTickSec = sec;
+      window.soundFX.playClockTick(sec);
+    }
+
+    if (remaining <= 0 && state.csTimerInterval) {
+      clearInterval(state.csTimerInterval);
+      state.csTimerInterval = null;
+    }
+  };
+  update();
+  state.csTimerInterval = setInterval(update, 100);
+}
+
+function renderCsCourt() {
+  const ps = state.csPhaseState;
+  if (!ps) return;
+  const scoreboard = ps.scoreboard || state.csLatestScoreboard || [];
+  els.csCourtGrid.innerHTML = '';
+  els.csKnownRow.innerHTML = '';
+
+  const iAmMantri = ps.phase === 'mantri_guess' && ps.mantriId === state.playerId;
+
+  if (ps.phase === 'mantri_guess') {
+    // Phone-friendly split: Raja & Mantri go into compact Known strip at top;
+    // the 2 mystery Suspects get large spotlight cards right in the center!
+    els.csKnownRow.classList.remove('hidden');
+    els.csCourtGrid.classList.add('suspects-only');
+
+    const rajaPlayer = scoreboard.find((p) => p.id === ps.rajaId);
+    const mantriPlayer = scoreboard.find((p) => p.id === ps.mantriId);
+    [
+      { p: rajaPlayer, cls: 'role-raja', badge: '👑 Raja (+1000)' },
+      { p: mantriPlayer, cls: 'role-mantri', badge: '📜 Mantri (+800)' },
+    ].forEach(({ p, cls, badge }) => {
+      if (!p) return;
+      const chip = document.createElement('div');
+      chip.className = `cs-known-chip ${cls}`;
+      const isMeTag = p.id === state.playerId ? ' (You)' : '';
+      chip.innerHTML = `
+        <span style="font-size:1.55rem">${p.avatar}</span>
+        <div style="min-width:0">
+          <div style="font-weight:800;font-size:0.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(p.name)}${isMeTag}</div>
+          <div class="muted" style="font-size:0.74rem">${badge} • ⭐ ${p.score}</div>
+        </div>
+      `;
+      els.csKnownRow.appendChild(chip);
+    });
+
+    const suspects = (ps.suspectIds || [])
+      .map((id) => scoreboard.find((p) => p.id === id))
+      .filter(Boolean);
+
+    suspects.forEach((p, idx) => {
+      const card = document.createElement('div');
+      const isMe = p.id === state.playerId;
+      card.className = `cs-seat-card is-suspect ${isMe ? 'is-me' : ''}`;
+      const bluff = state.csBluffsByPlayer.get(p.id);
+      const bluffHtml = bluff ? `<div class="cs-bluff-bubble">${escapeHtml(bluff)}</div>` : '';
+      const actionHtml = iAmMantri
+        ? `<button class="btn cs-catch-btn" data-catch-suspect="${p.id}" type="button">🕵️ Tap: ${escapeHtml(p.name)} is Chor!</button>`
+        : '<div class="cs-chit-paper">❓ Sipahi or Chor?</div>';
+
+      card.innerHTML = `
+        <span class="cs-suspect-tag">SUSPECT #${idx + 1}</span>
+        <div class="cs-seat-avatar">${p.avatar}</div>
+        <div>
+          <strong style="font-size:1.05rem">${escapeHtml(p.name)}${isMe ? ' (You)' : ''}</strong>
+          <div class="muted" style="font-size:0.82rem">Score: ⭐ ${p.score} pts</div>
+        </div>
+        ${bluffHtml}
+        ${actionHtml}
+      `;
+      els.csCourtGrid.appendChild(card);
+    });
+  } else {
+    els.csKnownRow.classList.add('hidden');
+    els.csCourtGrid.classList.remove('suspects-only');
+
+    scoreboard.forEach((p) => {
+      const card = document.createElement('div');
+      const isMe = p.id === state.playerId;
+      let roleCls = '';
+      let chitHtml = '<div class="cs-chit-paper">❓ Secret Chit</div>';
+
+      if (ps.phase === 'dealing') {
+        chitHtml = '<div class="cs-chit-paper dealing">📜 Folded Chit...</div>';
+      } else if (ps.phase === 'raja_reveal') {
+        chitHtml = '<div class="cs-chit-paper">🤫 Waiting for Raja...</div>';
+      } else if (ps.phase === 'round_result' && ps.reveals) {
+        const rev = ps.reveals.find((r) => r.id === p.id);
+        if (rev) {
+          roleCls = `role-${rev.roleKey}`;
+          const tag = rev.wasGuessed ? ' 👈 Picked!' : '';
+          chitHtml = `<div class="cs-chit-paper">${rev.role.icon} ${rev.role.label} (+${rev.deltaPoints})${tag}</div>`;
+        }
+      }
+
+      card.className = `cs-seat-card ${isMe ? 'is-me' : ''} ${roleCls}`;
+      const bluff = state.csBluffsByPlayer.get(p.id);
+      const bluffHtml = bluff ? `<div class="cs-bluff-bubble">${escapeHtml(bluff)}</div>` : '';
+
+      card.innerHTML = `
+        <div class="cs-seat-avatar">${p.avatar}</div>
+        <div>
+          <strong>${escapeHtml(p.name)}${isMe ? ' (You)' : ''}</strong>
+          <div class="muted" style="font-size:0.82rem">Total: ⭐ ${p.score} pts</div>
+        </div>
+        ${chitHtml}
+        ${bluffHtml}
+      `;
+      els.csCourtGrid.appendChild(card);
+    });
+  }
+
+  els.csCourtGrid.querySelectorAll('[data-catch-suspect]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const suspectId = btn.getAttribute('data-catch-suspect');
+      state.socket.emit('cs:guess', { suspectId }, (res) => {
+        if (res && !res.accepted) showToast(res.reason, true);
+      });
+    });
+  });
+}
+
 function launchConfetti() {
   const canvas = els.confettiCanvas;
   const ctx = canvas.getContext('2d');
@@ -562,6 +788,38 @@ function connectSocket() {
     }
   });
 
+  function renderClaimedOptions() {
+    const claimed = state.claimedOptions || {};
+    const me = (state.latestScoreboard || []).find((p) => p.id === state.playerId);
+    const amEliminated = Boolean(me && me.eliminated);
+    els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
+      const idx = btn.dataset.optionIndex;
+      const claimer = claimed[idx];
+      const tagEl = btn.querySelector('.kbc-claimed-tag');
+      if (claimer) {
+        const isMine = claimer.playerId === state.playerId;
+        btn.classList.toggle('locked-choice', isMine);
+        btn.classList.toggle('claimed-other', !isMine);
+        btn.disabled = true;
+        if (tagEl) {
+          tagEl.textContent = isMine
+            ? '🔒 You'
+            : `🔒 ${claimer.avatar || ''} ${claimer.name}`.trim();
+          tagEl.classList.remove('hidden');
+        }
+      } else {
+        btn.classList.remove('claimed-other');
+        if (tagEl) {
+          tagEl.textContent = '';
+          tagEl.classList.add('hidden');
+        }
+        if (state.clockRunning && state.myLockedOption === null && !amEliminated) {
+          btn.disabled = false;
+        }
+      }
+    });
+  }
+
   // Phase 0: Speak "Agla sawaal [Prize] ke liye!" completely -> pause 2s -> emit kbc:ready_done
   socket.on('kbc:get_ready', (data) => {
     clearTimers();
@@ -569,6 +827,7 @@ function connectSocket() {
     state.clockRunning = false;
     state.myLockedOption = null;
     state.latestLockedIds = new Set();
+    state.claimedOptions = {};
     showScreen('kbc');
 
     const prizeLabel = formatRupeesSafe(data.prizeAmount, data.prizeLabel);
@@ -642,6 +901,7 @@ function connectSocket() {
     state.clockRunning = false;
     state.myLockedOption = null;
     state.latestLockedIds = new Set();
+    state.claimedOptions = {};
     showScreen('kbc');
 
     const lang = data.language || 'both';
@@ -701,6 +961,7 @@ function connectSocket() {
       btn.innerHTML = `
         <span class="kbc-opt-diamond">◆ ${LETTERS[idx]}:</span>
         ${optionBodyHtml}
+        <span class="kbc-claimed-tag hidden"></span>
       `;
 
       btn.addEventListener('click', () => {
@@ -726,6 +987,8 @@ function connectSocket() {
               semitones: -3.4,
               speed: 1.18,
             });
+          } else if (res && res.reason) {
+            showToast(res.reason, true);
           }
         });
       });
@@ -791,12 +1054,17 @@ function connectSocket() {
     els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
       btn.disabled = amEliminated;
     });
+    renderClaimedOptions();
     window.soundFX.startSuspenseMusic();
     startQuestionTimer(data.timeLimitMs, data.startedAt);
   });
 
   socket.on('kbc:player_locked', (data) => {
     state.latestLockedIds = new Set(data.lockedPlayerIds || []);
+    if (data.claimedOptions) {
+      state.claimedOptions = data.claimedOptions;
+      renderClaimedOptions();
+    }
     renderScoreboard(state.latestScoreboard, state.latestLockedIds);
     if (data.soloImmediate) {
       state.clockRunning = false;
@@ -865,10 +1133,10 @@ function connectSocket() {
             ? data.correctOption
             : `${data.correctOption} (${data.correctOptionHi})`;
 
-        // Reveal Green/Red directly on A/B/C/D boxes
+        // Reveal Green/Red directly on A/B/C/D boxes (keep claimed tags visible)
         els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
           const idx = Number(btn.dataset.optionIndex);
-          btn.classList.remove('locked-choice');
+          btn.classList.remove('locked-choice', 'claimed-other');
           if (idx === data.correctIndex) {
             btn.classList.add('correct');
           } else if (state.myLockedOption === idx) {
@@ -878,6 +1146,7 @@ function connectSocket() {
 
         els.kbcCorrectAnswerLine.textContent = `Sahi Jawaab: Option ${LETTERS[data.correctIndex]} — ${ansText}`;
 
+        const isMultiplayer = (data.scoreboard || []).length > 1;
         const iLocked = state.myLockedOption !== null;
         const iWasCorrect = iLocked && state.myLockedOption === data.correctIndex;
         let revealSpeechItem = null;
@@ -885,7 +1154,7 @@ function connectSocket() {
         const myDisplayJi = withJi(myEntry?.name || getPlayerName());
         const myDisplayJiHi = withJiHi(myEntry?.name || getPlayerName());
 
-        if (iLocked && !iWasCorrect) {
+        if (!isMultiplayer && iLocked && !iWasCorrect) {
           els.kbcResultEmoji.textContent = '📚';
           els.kbcHostStatus.textContent = `Galat jawaab, ${myDisplayJi}! Safe Prize: ${myWonPrizeLabel} — Next baar aaiye aur padhai karke!`;
           els.kbcResultHeadline.textContent = `Galat Jawaab, ${myDisplayJi}! Safe Prize: ${myWonPrizeLabel}! Next baar aaiye aur padhai karke! 📚`;
@@ -907,7 +1176,11 @@ function connectSocket() {
           els.kbcHostStatus.textContent = `Sahi Jawaab! Wah! Adbhut! ${winnerJi} ne jeete ${data.winner.prizeWonLabel}!`;
           els.kbcResultHeadline.textContent = `SAHI JAWAAB! ${winnerJi} won ${data.winner.prizeWonLabel} in ${sec}s! 🎉`;
 
-          window.soundFX.playCorrect();
+          if (iLocked && !iWasCorrect) {
+            window.soundFX.playWrong();
+          } else {
+            window.soundFX.playCorrect();
+          }
           if (isMe) launchConfetti();
           revealSpeechItem = {
             text: `सही जवाब! वाह! अद्भुत! ${winnerJiHi} ने जीते ${spokenWon}!`,
@@ -915,6 +1188,18 @@ function connectSocket() {
             lang: 'hi-IN',
             semitones: -2.6,
             speed: 1.18,
+          };
+        } else if (isMultiplayer && iLocked && !iWasCorrect) {
+          els.kbcResultEmoji.textContent = '💪';
+          els.kbcHostStatus.textContent = `Galat jawaab, ${myDisplayJi}! Keep playing — agla sawaal aa raha hai!`;
+          els.kbcResultHeadline.textContent = `Galat Jawaab, ${myDisplayJi}! Sahi jawaab hai Option ${LETTERS[data.correctIndex]} — Agle sawaal par jeetein! 💪`;
+          window.soundFX.playWrong();
+          revealSpeechItem = {
+            text: `गलत जवाब, ${myDisplayJiHi}! कोई बात नहीं, आप आगे भी खेल सकते हैं! सही जवाब है ऑप्शन ${LETTERS[data.correctIndex]}, ${data.correctOptionHi || data.correctOption}.`,
+            hinglishText: `Galat jawaab, ${myDisplayJi}! Koi baat nahi, aap aage bhi khel sakte hain! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}, ${data.correctOption}.`,
+            lang: 'hi-IN',
+            semitones: -3.4,
+            speed: 1.16,
           };
         } else {
           els.kbcResultEmoji.textContent = '⏰';
@@ -944,6 +1229,8 @@ function connectSocket() {
             ? `<span class="badge badge-gold">🏆 +${prizeLabel}</span>`
             : sub.isCorrect
             ? '<span class="badge badge-green">✔ Sahi (Slower)</span>'
+            : isMultiplayer
+            ? `<span class="badge badge-purple">❌ Wrong (Active • ${sub.finalPrizeLabel || '₹0'})</span>`
             : `<span class="badge badge-purple">❌ Lost (Kept ${sub.finalPrizeLabel || '₹0'})</span>`;
 
           item.innerHTML = `
@@ -1062,6 +1349,176 @@ function connectSocket() {
       const chip = document.createElement('span');
       chip.className = 'badge badge-purple';
       chip.textContent = `🔥 Best Streak: ${sp.name} (${sp.bestStreak} in a row)`;
+      els.podiumAwards.appendChild(chip);
+    }
+
+    const host = isHost();
+    els.playAgainBtn.classList.toggle('hidden', !host);
+    els.backToLobbyBtn.classList.toggle('hidden', !host);
+    els.waitingHostNote.classList.toggle('hidden', host);
+  });
+
+  // ================= RAJA MANTRI CHOR SIPAHI EVENTS =================
+  socket.on('cs:dealing', (data) => {
+    clearTimers();
+    state.csSecretChit = null;
+    state.csLastTickSec = null;
+    state.csBluffsByPlayer.clear();
+    state.csLatestScoreboard = data.scoreboard || [];
+    state.csPhaseState = { phase: 'dealing', scoreboard: data.scoreboard };
+    showScreen('chor_sipahi');
+
+    els.csRoundBadge.textContent = `Round ${data.roundNumber} / ${data.totalRounds}`;
+    els.csPhaseBadge.textContent = 'DEALING CHITS';
+    els.csTimerBar.style.width = '100%';
+    els.csTimerText.textContent = '--';
+    els.csDeclareRajaBtn.classList.add('hidden');
+    els.csRoundResultBox.classList.add('hidden');
+    if (els.csTossStage) {
+      els.csTossStage.classList.remove('hidden');
+    }
+    els.csBannerMessage.textContent = '📜 Tossing 4 folded chits up! Catch your secret parchi...';
+    window.soundFX.playQuestionIntro();
+    window.soundFX.playPop();
+    renderCsSecretChit();
+    renderCsCourt();
+  });
+
+  socket.on('cs:your_chit', (data) => {
+    state.csSecretChit = data;
+    renderCsSecretChit();
+  });
+
+  socket.on('cs:raja_phase', (data) => {
+    state.csLatestScoreboard = data.scoreboard || [];
+    state.csPhaseState = { phase: 'raja_reveal', rajaId: data.rajaId, scoreboard: data.scoreboard };
+    showScreen('chor_sipahi');
+    if (els.csTossStage) {
+      els.csTossStage.classList.add('hidden');
+    }
+
+    const iAmRaja = data.rajaId === state.playerId;
+    els.csPhaseBadge.textContent = 'RAJA REVEAL';
+    els.csDeclareRajaBtn.classList.toggle('hidden', !iAmRaja);
+    els.csBannerMessage.textContent = iAmRaja
+      ? '👑 You are the Raja! Click "Mera Mantri Kaun?" to reveal yourself!'
+      : '👑 Waiting for the Raja to reveal themselves...';
+    renderCsCourt();
+  });
+
+  socket.on('cs:mantri_phase', (data) => {
+    state.csLatestScoreboard = data.scoreboard || [];
+    state.csPhaseState = {
+      phase: 'mantri_guess',
+      rajaId: data.rajaId,
+      mantriId: data.mantriId,
+      suspectIds: data.suspectIds,
+      scoreboard: data.scoreboard,
+    };
+    showScreen('chor_sipahi');
+    if (els.csTossStage) {
+      els.csTossStage.classList.add('hidden');
+    }
+
+    els.csPhaseBadge.textContent = 'CATCH THE CHOR!';
+    els.csDeclareRajaBtn.classList.add('hidden');
+    const iAmMantri = data.mantriId === state.playerId;
+    els.csBannerMessage.textContent = iAmMantri
+      ? '📜 You are Mantri! Tap one of the 2 Suspects below to catch the Chor!'
+      : '📜 Raja & Mantri revealed! Watching Mantri pick between the 2 Suspects...';
+    window.soundFX.playLock();
+    startCsTimer(data.timeLimitMs, data.startedAt);
+    renderCsCourt();
+  });
+
+  socket.on('cs:bluff', (data) => {
+    state.csBluffsByPlayer.set(data.playerId, data.text);
+    renderCsCourt();
+  });
+
+  socket.on('cs:round_result', (data) => {
+    clearTimers();
+    state.csLatestScoreboard = data.scoreboard || [];
+    state.csPhaseState = {
+      phase: 'round_result',
+      reveals: data.reveals,
+      scoreboard: data.scoreboard,
+    };
+    showScreen('chor_sipahi');
+    if (els.csTossStage) {
+      els.csTossStage.classList.add('hidden');
+    }
+
+    els.csPhaseBadge.textContent = data.caught ? 'CHOR CAUGHT!' : 'CHOR ESCAPED!';
+    els.csTimerBar.style.width = '0%';
+    els.csTimerText.textContent = '0s';
+    els.csDeclareRajaBtn.classList.add('hidden');
+    els.csRoundResultBox.classList.remove('hidden');
+    els.csNextRoundBtn.classList.toggle('hidden', !isHost());
+
+    if (data.caught) {
+      els.csBannerMessage.textContent = '🎉 Mantri caught the Chor! Mantri keeps +800 points!';
+      els.csResultHeadline.textContent = '🎉 Chor Pakda Gaya!';
+      els.csResultSub.textContent = 'Raja +1000 • Mantri +800 • Sipahi +500 • Chor +0';
+      window.soundFX.playCorrect();
+      launchConfetti();
+    } else {
+      els.csBannerMessage.textContent =
+        data.reason === 'timeout'
+          ? '⏰ Time up! Chor escaped and stole Mantri’s +800 points!'
+          : '🥷 Oops! Wrong guess — Chor stole Mantri’s +800 points!';
+      els.csResultHeadline.textContent = '🥷 Chor Bhaag Gaya (+800 pts)!';
+      els.csResultSub.textContent = 'Raja +1000 • Chor +800 (Stolen!) • Sipahi +500 • Mantri +0';
+      window.soundFX.playWrong();
+    }
+
+    renderCsCourt();
+  });
+
+  socket.on('cs:game_over', (data) => {
+    clearTimers();
+    showScreen('podium');
+    window.soundFX.playFanfare();
+    launchConfetti();
+
+    const winner = data.winner;
+    els.podiumTitle.textContent = winner
+      ? `${winner.avatar} ${winner.name} — Maharaja of the Court!`
+      : 'Match Complete!';
+    els.podiumSubtitle.textContent = '👑 Raja Mantri Chor Sipahi — Final Scoreboard';
+
+    els.podiumStandings.innerHTML = '';
+    data.scoreboard.forEach((p, idx) => {
+      const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+      const row = document.createElement('div');
+      row.className = `podium-row ${idx === 0 ? 'rank-1' : ''}`;
+      row.innerHTML = `
+        <div class="inline-controls">
+          <span style="font-size:1.35rem">${medal}</span>
+          <span style="font-size:1.4rem">${p.avatar}</span>
+          <strong>${escapeHtml(p.name)}</strong>
+        </div>
+        <div class="inline-controls">
+          <span class="muted">👑×${p.rajaCount} • 🔍×${p.chorCaughtCount}</span>
+          <span class="badge badge-gold">⭐ ${p.score} pts</span>
+        </div>
+      `;
+      els.podiumStandings.appendChild(row);
+    });
+
+    els.podiumAwards.innerHTML = '';
+    if (data.awards?.bestDetective) {
+      const bd = data.awards.bestDetective;
+      const chip = document.createElement('span');
+      chip.className = 'badge badge-info';
+      chip.textContent = `🔍 Top Detective: ${bd.name} (${bd.chorCaughtCount} caught)`;
+      els.podiumAwards.appendChild(chip);
+    }
+    if (data.awards?.sneakiestChor) {
+      const sc = data.awards.sneakiestChor;
+      const chip = document.createElement('span');
+      chip.className = 'badge badge-purple';
+      chip.textContent = `🥷 Sneakiest Chor: ${sc.name} (${sc.chorEscapedCount} escaped)`;
       els.podiumAwards.appendChild(chip);
     }
 
@@ -1213,6 +1670,31 @@ function bindEvents() {
     state.socket.emit('kbc:next');
   });
 
+  els.csToggleHideBtn.addEventListener('click', () => {
+    state.csChitHidden = !state.csChitHidden;
+    renderCsSecretChit();
+  });
+
+  els.csDeclareRajaBtn.addEventListener('click', () => {
+    state.socket.emit('cs:declare_raja');
+  });
+
+  els.csNextRoundBtn.addEventListener('click', () => {
+    state.socket.emit('cs:next');
+  });
+
+  const pushCsSettings = () => {
+    state.socket.emit('room:update_settings', {
+      settings: {
+        rounds: Number(els.csSettingRounds.value),
+        guessSeconds: Number(els.csSettingSeconds.value),
+      },
+    });
+  };
+  [els.csSettingRounds, els.csSettingSeconds].forEach((el) =>
+    el.addEventListener('change', pushCsSettings)
+  );
+
   els.kbcStartClockNowBtn.addEventListener('click', () => {
     window.soundFX.stopVoice();
     setHostSpeaking(false);
@@ -1233,6 +1715,7 @@ function bindEvents() {
 async function init() {
   renderAvatarPicker();
   renderReactionsBar();
+  renderCsBluffButtons();
   bindEvents();
   connectSocket();
 
