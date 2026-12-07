@@ -92,7 +92,12 @@ test('Real-time Socket.IO sync waits for kbc:start_clock after reading and award
   assert.equal(diyaAns.accepted, true);
 
   await new Promise((r) => setTimeout(r, 30));
-  await emitAck(client1, 'kbc:answer', { optionIndex: fullQ.correctIndex });
+  const blockedAttempt = await emitAck(client1, 'kbc:answer', { optionIndex: fullQ.correctIndex });
+  assert.equal(blockedAttempt.accepted, false);
+  assert.match(blockedAttempt.reason, /Diya/);
+
+  const client1Alt = await emitAck(client1, 'kbc:answer', { optionIndex: (fullQ.correctIndex + 1) % 4 });
+  assert.equal(client1Alt.accepted, true);
 
   const roundResult = await roundResultPromise;
   assert.equal(roundResult.winner.name, 'Diya');

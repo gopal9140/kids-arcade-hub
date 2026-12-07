@@ -36,7 +36,7 @@ class ChorSipahiEngine {
     this.emitToPlayer = emitToPlayer || (() => {});
     this.onGameFinished = onGameFinished;
 
-    this.dealingMs = timingOverrides.dealingMs ?? 1800;
+    this.dealingMs = timingOverrides.dealingMs ?? 2400;
     this.rajaAutoMs = timingOverrides.rajaAutoMs ?? 9000;
     this.guessMs =
       timingOverrides.guessMs ?? (Number(room.gameSettings?.guessSeconds) || 20) * 1000;

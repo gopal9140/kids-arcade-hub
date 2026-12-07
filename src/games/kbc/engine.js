@@ -43,6 +43,7 @@ class KbcGameEngine {
     this.phase = 'idle';
     this.questionStartedAt = 0;
     this.submissions = new Map();
+    this.claimedOptions = new Map(); // optionIndex -> { playerId, name, avatar, responseTimeMs }
     this.roundWinner = null;
     this.endAfterResult = false;
     this.timers = new Set();
@@ -135,6 +136,7 @@ class KbcGameEngine {
 
     this.phase = 'get_ready';
     this.submissions.clear();
+    this.claimedOptions.clear();
     this.roundWinner = null;
 
     const q = this.questions[this.currentRoundIndex];
@@ -166,6 +168,7 @@ class KbcGameEngine {
     this.clearAllTimers();
     this.phase = 'reading';
     this.submissions.clear();
+    this.claimedOptions.clear();
 
     const q = this.questions[this.currentRoundIndex];
     this.emit('kbc:question', {
@@ -223,11 +226,17 @@ class KbcGameEngine {
 
     this.schedule(() => {
       if (this.phase !== 'question') return;
+      const unclaimed = [0, 1, 2, 3].filter((i) => !this.claimedOptions.has(i));
+      if (unclaimed.length === 0) return;
+
       const picksCorrect = Math.random() < profile.accuracy;
-      let chosenIndex = question.correctIndex;
-      if (!picksCorrect) {
-        const wrongIndices = [0, 1, 2, 3].filter((i) => i !== question.correctIndex);
-        chosenIndex = wrongIndices[Math.floor(Math.random() * wrongIndices.length)];
+      let chosenIndex;
+      if (picksCorrect && unclaimed.includes(question.correctIndex)) {
+        chosenIndex = question.correctIndex;
+      } else {
+        const wrongUnclaimed = unclaimed.filter((i) => i !== question.correctIndex);
+        const pool = wrongUnclaimed.length > 0 ? wrongUnclaimed : unclaimed;
+        chosenIndex = pool[Math.floor(Math.random() * pool.length)];
       }
       this.submitAnswer(bot.id, chosenIndex);
     }, delay);
@@ -253,6 +262,13 @@ class KbcGameEngine {
     if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex > 3) {
       return { accepted: false, reason: 'Invalid option.' };
     }
+    if (this.playerStats.size > 1 && this.claimedOptions.has(optionIndex)) {
+      const claimer = this.claimedOptions.get(optionIndex);
+      return {
+        accepted: false,
+        reason: `Option already blocked by ${claimer.name}!`,
+      };
+    }
 
     const q = this.questions[this.currentRoundIndex];
     const responseTimeMs = Math.max(20, Date.now() - this.questionStartedAt);
@@ -263,13 +279,29 @@ class KbcGameEngine {
       responseTimeMs,
       isCorrect,
     });
+    this.claimedOptions.set(optionIndex, {
+      playerId,
+      name: stats.name,
+      avatar: stats.avatar,
+      responseTimeMs,
+    });
 
     const isSoloImmediate = this.playerStats.size === 1;
+    const claimedMapObj = {};
+    for (const [optIdx, info] of this.claimedOptions.entries()) {
+      claimedMapObj[optIdx] = {
+        playerId: info.playerId,
+        name: info.name,
+        avatar: info.avatar,
+      };
+    }
 
     this.emit('kbc:player_locked', {
       playerId,
       playerName: stats.name,
       avatar: stats.avatar,
+      optionIndex,
+      claimedOptions: claimedMapObj,
       lockedPlayerIds: Array.from(this.submissions.keys()),
       totalPlayers: this.getActivePlayers().length,
       soloImmediate: isSoloImmediate,
@@ -326,12 +358,15 @@ class KbcGameEngine {
       } else {
         pStats.streak = 0;
         if (sub && !sub.isCorrect) {
-          // Wrong answer eliminates player & drops their payout to their highest Safe Padav!
           pStats.wrongCount += 1;
-          pStats.eliminated = true;
-          pStats.score = pStats.safePrize;
-          pStats.prizeLabel = formatRupees(pStats.score);
-          eliminatedThisRound.push(playerId);
+          if (isSoloMatch) {
+            // In Solo mode, wrong answer ends run & drops payout to highest Safe Padav
+            pStats.eliminated = true;
+            pStats.score = pStats.safePrize;
+            pStats.prizeLabel = formatRupees(pStats.score);
+            eliminatedThisRound.push(playerId);
+          }
+          // In Multiplayer mode, players are NOT eliminated — they keep playing & whoever wins most ₹ wins!
         }
       }
 
@@ -359,7 +394,7 @@ class KbcGameEngine {
 
     const survivors = this.getActivePlayers();
     const survivingHumans = survivors.filter((p) => !p.isBot);
-    this.endAfterResult = survivors.length === 0 || survivingHumans.length === 0;
+    this.endAfterResult = isSoloMatch && (survivors.length === 0 || survivingHumans.length === 0);
 
     const roundSubmissions = activeBeforeRound
       .map((player) => {

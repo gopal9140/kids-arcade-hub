@@ -381,37 +381,50 @@
           <div class="cs-chit-pill">
             <span id="csMyChitIcon" class="cs-chit-icon">📜</span>
             <div>
-              <div class="muted" style="font-size:0.78rem">YOUR SECRET CHIT (PARCHI)</div>
+              <div class="muted" style="font-size:0.74rem">YOUR SECRET CHIT (PARCHI)</div>
               <div id="csMyChitTitle" class="cs-chit-title">Waiting for chit...</div>
             </div>
           </div>
-          <div class="inline-controls">
-            <button id="csToggleHideBtn" class="btn btn-pill btn-ghost" type="button">
-              🙈 Hide Chit
-            </button>
-            <button id="csDeclareRajaBtn" class="btn btn-primary hidden" type="button">
-              👑 Mera Mantri Kaun? (Reveal Raja)
-            </button>
+          <button id="csToggleHideBtn" class="btn btn-pill btn-ghost" type="button">
+            🙈 Hide
+          </button>
+        </div>
+
+        <!-- Primary Mobile Action Prompt -->
+        <div id="csActionCard" class="cs-action-card">
+          <div id="csBannerMessage" class="cs-action-text">
+            Shuffling 4 secret chits...
           </div>
+          <button id="csDeclareRajaBtn" class="btn btn-primary btn-lg cs-raja-cta hidden" type="button">
+            👑 Tap to Reveal: Mera Mantri Kaun?
+          </button>
         </div>
 
-        <div id="csBannerMessage" class="cs-status-banner">
-          Shuffling 4 secret chits...
+        <!-- Tossing Parchis (Folded Paper Chits) Animation Stage -->
+        <div id="csTossStage" class="cs-toss-stage hidden" aria-hidden="true">
+          <div class="cs-parchi p1">📜<span>PARCHI</span></div>
+          <div class="cs-parchi p2">📜<span>PARCHI</span></div>
+          <div class="cs-parchi p3">📜<span>PARCHI</span></div>
+          <div class="cs-parchi p4">📜<span>PARCHI</span></div>
         </div>
 
+        <!-- Known Roles Strip (Raja + Mantri compact on phone during guessing) -->
+        <div id="csKnownRow" class="cs-known-row hidden"></div>
+
+        <!-- Suspects / Court Cards -->
         <div id="csCourtGrid" class="cs-court-grid"></div>
 
         <div id="csRoundResultBox" class="card cs-result-box hidden">
           <h3 id="csResultHeadline">Round Result</h3>
           <p id="csResultSub" class="muted"></p>
-          <button id="csNextRoundBtn" class="btn btn-primary hidden" type="button">
+          <button id="csNextRoundBtn" class="btn btn-primary btn-lg hidden" type="button">
             Next Round ➡️
           </button>
         </div>
 
-        <div class="reaction-bar card">
-          <span class="muted">Playful Bluffs:</span>
-          <div id="csBluffButtons" class="reaction-buttons"></div>
+        <div class="cs-bluff-bar card">
+          <span class="muted" style="font-size:0.84rem;font-weight:700">💬 Send Clue / Bluff:</span>
+          <div id="csBluffButtons" class="cs-bluff-grid"></div>
         </div>
       </section>
 
