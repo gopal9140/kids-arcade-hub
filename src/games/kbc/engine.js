@@ -19,6 +19,7 @@ class KbcGameEngine {
     this.readingFallbackMs = timingOverrides.readingFallbackMs ?? 26000;
     this.questionMs =
       timingOverrides.questionMs ?? (Number(room.gameSettings?.secondsPerQuestion) || 15) * 1000;
+    this.soloLockDelayMs = timingOverrides.soloLockDelayMs ?? 1700;
     this.roundResultFallbackMs = timingOverrides.roundResultMs ?? 18000;
     this.language = room.gameSettings?.language || 'both';
 
@@ -263,15 +264,24 @@ class KbcGameEngine {
       isCorrect,
     });
 
+    const isSoloImmediate = this.playerStats.size === 1;
+
     this.emit('kbc:player_locked', {
       playerId,
       playerName: stats.name,
       avatar: stats.avatar,
       lockedPlayerIds: Array.from(this.submissions.keys()),
       totalPlayers: this.getActivePlayers().length,
+      soloImmediate: isSoloImmediate,
     });
 
-    return { accepted: true, lockedOption: optionIndex, responseTimeMs };
+    if (isSoloImmediate) {
+      // Playing alone: stop the countdown timer and proceed to reveal after lock voice
+      this.clearAllTimers();
+      this.schedule(() => this.endRound(), this.soloLockDelayMs);
+    }
+
+    return { accepted: true, lockedOption: optionIndex, responseTimeMs, soloImmediate: isSoloImmediate };
   }
 
   endRound() {

@@ -158,6 +158,18 @@ function getPlayerName() {
   return els.playerNameInput.value.trim() || 'Player 1';
 }
 
+function withJi(name) {
+  const clean = String(name || 'Player').trim();
+  if (/(\bji|जी)$/i.test(clean)) return clean;
+  return `${clean} ji`;
+}
+
+function withJiHi(name) {
+  const clean = String(name || 'Player').trim();
+  if (/(\bji|जी)$/i.test(clean)) return clean;
+  return `${clean} जी`;
+}
+
 function renderAvatarPicker() {
   els.avatarPicker.innerHTML = '';
   for (const av of AVATARS) {
@@ -576,7 +588,12 @@ function connectSocket() {
       data.difficulty === 'expert'
         ? '🔥 Jackpot Sawaal! Taiyaar Ho Jaiye!'
         : `Get Ready for ${prizeLabel}!`;
-    els.kbcHostStatus.textContent = `Namaskar! Agla sawaal ${prizeLabel} ke liye...`;
+    const soloPlayer = (data.scoreboard || []).length === 1 ? data.scoreboard[0] : null;
+    const greetingPrefix = soloPlayer ? `Namaskar ${withJi(soloPlayer.name)}! ` : 'Namaskar! ';
+    const greetingHindi = soloPlayer ? `नमस्कार ${withJiHi(soloPlayer.name)}! ` : '';
+    const greetingHinglish = soloPlayer ? `Namaskar ${withJi(soloPlayer.name)}! ` : '';
+
+    els.kbcHostStatus.textContent = `${greetingPrefix}Agla sawaal ${prizeLabel} ke liye...`;
     els.kbcReadyPanel.classList.remove('hidden');
     els.kbcQuestionPanel.classList.add('hidden');
     els.kbcResultPanel.classList.add('hidden');
@@ -587,8 +604,8 @@ function connectSocket() {
     window.soundFX.speakSequence(
       [
         {
-          text: `अगला सवाल, ${prizeLabel} के लिए! तैयार हो जाइए।`,
-          hinglishText: `Agla sawaal, ${spokenPrize} ke liye! Taiyaar ho jaiye.`,
+          text: `${greetingHindi}अगला सवाल, ${prizeLabel} के लिए! तैयार हो जाइए।`,
+          hinglishText: `${greetingHinglish}Agla sawaal, ${spokenPrize} ke liye! Taiyaar ho jaiye.`,
           lang: 'hi-IN',
           semitones: -3.4,
           speed: 1.18,
@@ -682,7 +699,9 @@ function connectSocket() {
             });
             const sec = (res.responseTimeMs / 1000).toFixed(2);
             els.kbcHostStatus.textContent = `Option ${LETTERS[idx]} lock kiya jaaye! (${sec}s)`;
-            els.kbcLockStatusBanner.textContent = `🔒 Option ${LETTERS[idx]} lock kiya jaaye! (${sec}s) — Timer khatam hone ka intezaar karein...`;
+            els.kbcLockStatusBanner.textContent = res.soloImmediate
+              ? `🔒 Option ${LETTERS[idx]} lock kiya jaaye! (${sec}s) — Checking answer...`
+              : `🔒 Option ${LETTERS[idx]} lock kiya jaaye! (${sec}s) — Timer khatam hone ka intezaar karein...`;
             els.kbcLockStatusBanner.classList.remove('hidden');
             setHostSpeaking(true);
             window.soundFX.playLock();
@@ -764,6 +783,14 @@ function connectSocket() {
   socket.on('kbc:player_locked', (data) => {
     state.latestLockedIds = new Set(data.lockedPlayerIds || []);
     renderScoreboard(state.latestScoreboard, state.latestLockedIds);
+    if (data.soloImmediate) {
+      state.clockRunning = false;
+      if (state.timerInterval) {
+        clearInterval(state.timerInterval);
+        state.timerInterval = null;
+      }
+      window.soundFX.stopSuspenseMusic();
+    }
   });
 
   // Phase 3: Ask Computer Mahashay -> reveal Green/Red -> speak Sahi/Galat jawaab -> pause 2s -> emit result_done
@@ -833,14 +860,17 @@ function connectSocket() {
         const iWasCorrect = iLocked && state.myLockedOption === data.correctIndex;
         let revealSpeechItem = null;
 
+        const myDisplayJi = withJi(myEntry?.name || getPlayerName());
+        const myDisplayJiHi = withJiHi(myEntry?.name || getPlayerName());
+
         if (iLocked && !iWasCorrect) {
           els.kbcResultEmoji.textContent = '📚';
-          els.kbcHostStatus.textContent = `Galat jawaab! Safe Prize: ${myWonPrizeLabel} — Next baar aaiye aur padhai karke!`;
-          els.kbcResultHeadline.textContent = `Galat Jawaab! Aap Haar Gaye — Safe Prize: ${myWonPrizeLabel}! Next baar aaiye aur padhai karke! 📚`;
+          els.kbcHostStatus.textContent = `Galat jawaab, ${myDisplayJi}! Safe Prize: ${myWonPrizeLabel} — Next baar aaiye aur padhai karke!`;
+          els.kbcResultHeadline.textContent = `Galat Jawaab, ${myDisplayJi}! Safe Prize: ${myWonPrizeLabel}! Next baar aaiye aur padhai karke! 📚`;
           window.soundFX.playWrong();
           revealSpeechItem = {
-            text: `गलत जवाब! आप यह खेल हार गए हैं। आपकी सुरक्षित जीती राशि है ${spokenMyWon}। नेक्स्ट बार आइए और पढ़ाई करके!`,
-            hinglishText: `Galat jawaab! Aap haar gaye hain. Aapki surakshit rashi hai ${spokenMyWon}. Next baar aaiye aur padhai karke!`,
+            text: `गलत जवाब, ${myDisplayJiHi}! आप यह खेल हार गए हैं। आपकी सुरक्षित जीती राशि है ${spokenMyWon}। नेक्स्ट बार आइए और पढ़ाई करके!`,
+            hinglishText: `Galat jawaab, ${myDisplayJi}! Aap haar gaye hain. Aapki surakshit rashi hai ${spokenMyWon}. Next baar aaiye aur padhai karke!`,
             lang: 'hi-IN',
             semitones: -3.6,
             speed: 1.15,
@@ -848,20 +878,18 @@ function connectSocket() {
         } else if (data.winner) {
           const sec = (data.winner.responseTimeMs / 1000).toFixed(2);
           const isMe = data.winner.id === state.playerId;
+          const winnerJi = withJi(data.winner.name);
+          const winnerJiHi = withJiHi(data.winner.name);
           const spokenWon = window.soundFX.prizeToSpeech(data.winner.prizeWon, data.winner.prizeWonLabel);
           els.kbcResultEmoji.textContent = isMe ? '🥳' : data.winner.avatar;
-          els.kbcHostStatus.textContent = isMe
-            ? `Sahi Jawaab! Wah! Adbhut! Aapne jeete ${data.winner.prizeWonLabel}!`
-            : `Sahi Jawaab! ${data.winner.name} ne jeete ${data.winner.prizeWonLabel}!`;
-          els.kbcResultHeadline.textContent = isMe
-            ? `SAHI JAWAAB! You won ${data.winner.prizeWonLabel} in ${sec}s! 🎉`
-            : `SAHI JAWAAB! ${data.winner.name} answered first (${sec}s) & won ${data.winner.prizeWonLabel}!`;
+          els.kbcHostStatus.textContent = `Sahi Jawaab! Wah! Adbhut! ${winnerJi} ne jeete ${data.winner.prizeWonLabel}!`;
+          els.kbcResultHeadline.textContent = `SAHI JAWAAB! ${winnerJi} won ${data.winner.prizeWonLabel} in ${sec}s! 🎉`;
 
           window.soundFX.playCorrect();
           if (isMe) launchConfetti();
           revealSpeechItem = {
-            text: `सही जवाब! वाह! अद्भुत! ${data.winner.name} ने जीते ${spokenWon}!`,
-            hinglishText: `Sahi jawaab! Wah! Adbhut! ${data.winner.name} ne jeete ${spokenWon}!`,
+            text: `सही जवाब! वाह! अद्भुत! ${winnerJiHi} ने जीते ${spokenWon}!`,
+            hinglishText: `Sahi jawaab! Wah! Adbhut! ${winnerJi} ne jeete ${spokenWon}!`,
             lang: 'hi-IN',
             semitones: -2.6,
             speed: 1.18,
@@ -937,14 +965,17 @@ function connectSocket() {
     launchConfetti();
 
     const winner = data.winner;
+    const winnerJi = winner ? withJi(winner.name) : '';
+    const winnerJiHi = winner ? withJiHi(winner.name) : '';
+
     if (data.endedByElimination) {
       els.podiumTitle.textContent = winner
-        ? `${winner.avatar} ${winner.name} Won ${winner.prizeLabel || '₹0'}!`
+        ? `${winner.avatar} ${winnerJi} Won ${winner.prizeLabel || '₹0'}!`
         : 'Game Over!';
       els.podiumSubtitle.textContent = '📚 Next baar aaiye aur padhai karke! Keep learning & try again!';
     } else {
       els.podiumTitle.textContent = winner
-        ? `${winner.avatar} ${winner.name} — ${winner.prizeLabel || '₹0'}!`
+        ? `${winner.avatar} ${winnerJi} — ${winner.prizeLabel || '₹0'}!`
         : 'Quiz Complete!';
       els.podiumSubtitle.textContent =
         winner && winner.score >= 70000000
@@ -955,10 +986,10 @@ function connectSocket() {
     if (winner && !data.endedByElimination) {
       const spokenTotal = window.soundFX.prizeToSpeech(winner.score, winner.prizeLabel);
       window.soundFX.speak(
-        `बधाई हो ${winner.name}! आपने इस खेल में जीते हैं ${spokenTotal}!`,
+        `बधाई हो ${winnerJiHi}! आपने इस खेल में जीते हैं ${spokenTotal}!`,
         {
           lang: 'hi-IN',
-          hinglishText: `Badhaai ho ${winner.name}! Aapne is khel mein jeete hain ${spokenTotal}!`,
+          hinglishText: `Badhaai ho ${winnerJi}! Aapne is khel mein jeete hain ${spokenTotal}!`,
           semitones: -2.8,
           speed: 1.18,
         }
@@ -966,10 +997,10 @@ function connectSocket() {
     } else if (data.endedByElimination) {
       const spokenWon = window.soundFX.prizeToSpeech(winner?.score || 0, winner?.prizeLabel);
       window.soundFX.speak(
-        `आपकी जीती हुई राशि है ${spokenWon}। नेक्स्ट बार आइए और पढ़ाई करके!`,
+        `${winnerJiHi ? winnerJiHi + ', ' : ''}आपकी जीती हुई राशि है ${spokenWon}। नेक्स्ट बार आइए और पढ़ाई करके!`,
         {
           lang: 'hi-IN',
-          hinglishText: `Aapki jeeti hui rashi hai ${spokenWon}. Next baar aaiye aur padhai karke!`,
+          hinglishText: `${winnerJi ? winnerJi + ', ' : ''}Aapki jeeti hui rashi hai ${spokenWon}. Next baar aaiye aur padhai karke!`,
           semitones: -3.4,
           speed: 1.16,
         }

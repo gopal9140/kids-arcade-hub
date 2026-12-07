@@ -152,7 +152,13 @@ test('Solo KBC drops to ₹0 if lost before ₹40K, and locks Safe Padav ₹40K 
   const engA = new KbcGameEngine({
     room: roomA,
     emit: busA.emit,
-    timingOverrides: { getReadyMs: 5, readingFallbackMs: 200, questionMs: 80, roundResultMs: 15 },
+    timingOverrides: {
+      getReadyMs: 5,
+      readingFallbackMs: 200,
+      questionMs: 5000,
+      soloLockDelayMs: 15,
+      roundResultMs: 15,
+    },
   });
 
   let qWait = busA.waitFor('kbc:question');
@@ -160,8 +166,11 @@ test('Solo KBC drops to ₹0 if lost before ₹40K, and locks Safe Padav ₹40K 
   await qWait;
   engA.startClock();
   let rWait = busA.waitFor('kbc:round_result');
-  engA.submitAnswer('soloA', engA.questions[0].correctIndex);
+  const lockStart = Date.now();
+  const ansA1 = engA.submitAnswer('soloA', engA.questions[0].correctIndex);
+  assert.equal(ansA1.soloImmediate, true);
   const res1 = await rWait;
+  assert.ok(Date.now() - lockStart < 1000, 'Solo mode should stop timer and reveal immediately');
   assert.equal(res1.scoreboard[0].score, 1000);
 
   qWait = busA.waitFor('kbc:question');
@@ -184,7 +193,13 @@ test('Solo KBC drops to ₹0 if lost before ₹40K, and locks Safe Padav ₹40K 
   const engB = new KbcGameEngine({
     room: roomB,
     emit: busB.emit,
-    timingOverrides: { getReadyMs: 5, readingFallbackMs: 200, questionMs: 80, roundResultMs: 15 },
+    timingOverrides: {
+      getReadyMs: 5,
+      readingFallbackMs: 200,
+      questionMs: 5000,
+      soloLockDelayMs: 15,
+      roundResultMs: 15,
+    },
   });
 
   const qFirst = busB.waitFor('kbc:question');
