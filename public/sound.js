@@ -2,8 +2,8 @@
  * KBC Audio Engine:
  * - Synthesizes studio suspense music, 15s clock ticks, drumroll, lock chime, and fanfare.
  * - Uses our free /api/tts endpoint (real Hindi & Indian-English MP3 speech) processed
- *   through Hann-windowed OLA time-compression + playbackRate pitch-down so the voice
- *   is BOTH brisk/fast (1.22x) AND deep male baritone (-4.2 semitones).
+ *   with WSOLA (waveform-similarity overlap-add) + warm baritone EQ + DynamicsCompressor
+ *   so the voice is LOUD, brisk (1.18x), and naturally deep male without robotic artifacts.
  */
 class SoundFX {
   constructor() {
@@ -43,7 +43,7 @@ class SoundFX {
     return this.ctx;
   }
 
-  tone(freq, duration = 0.14, type = 'sine', delay = 0, gainVal = 0.14, filterHz = null) {
+  tone(freq, duration = 0.14, type = 'sine', delay = 0, gainVal = 0.12, filterHz = null) {
     const ctx = this.ensureCtx();
     if (!ctx) return;
 
@@ -78,11 +78,11 @@ class SoundFX {
 
     const masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime(0.001, ctx.currentTime);
-    masterGain.gain.exponentialRampToValueAtTime(0.065, ctx.currentTime + 0.45);
+    masterGain.gain.exponentialRampToValueAtTime(0.035, ctx.currentTime + 0.45);
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(440, ctx.currentTime);
+    filter.frequency.setValueAtTime(400, ctx.currentTime);
 
     const osc1 = ctx.createOscillator();
     const osc2 = ctx.createOscillator();
@@ -105,7 +105,7 @@ class SoundFX {
     this.musicStepTimer = setInterval(() => {
       if (this.muted) return;
       const note = motif[this.musicStep % motif.length];
-      this.tone(note, 0.34, 'triangle', 0, 0.048, 950);
+      this.tone(note, 0.3, 'triangle', 0, 0.03, 900);
       this.musicStep += 1;
     }, 450);
   }
@@ -118,7 +118,7 @@ class SoundFX {
     if (this.musicNodes && this.ctx) {
       const { osc1, osc2, masterGain } = this.musicNodes;
       try {
-        masterGain.gain.setValueAtTime(masterGain.gain.value || 0.02, this.ctx.currentTime);
+        masterGain.gain.setValueAtTime(masterGain.gain.value || 0.015, this.ctx.currentTime);
         masterGain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.12);
         osc1.stop(this.ctx.currentTime + 0.15);
         osc2.stop(this.ctx.currentTime + 0.15);
@@ -130,61 +130,61 @@ class SoundFX {
   }
 
   playQuestionIntro() {
-    this.tone(293.66, 0.2, 'sawtooth', 0, 0.1, 1200);
-    this.tone(349.23, 0.2, 'sawtooth', 0.13, 0.1, 1400);
-    this.tone(440.0, 0.26, 'sawtooth', 0.26, 0.12, 1600);
-    this.tone(587.33, 0.45, 'triangle', 0.4, 0.16, 2200);
+    this.tone(293.66, 0.18, 'sawtooth', 0, 0.08, 1200);
+    this.tone(349.23, 0.18, 'sawtooth', 0.12, 0.08, 1400);
+    this.tone(440.0, 0.24, 'sawtooth', 0.24, 0.1, 1600);
+    this.tone(587.33, 0.4, 'triangle', 0.36, 0.13, 2200);
   }
 
   playClockTick(secondsLeft) {
     if (secondsLeft <= 5) {
-      this.tone(92, 0.09, 'sine', 0, 0.16);
-      this.tone(1280, 0.055, 'triangle', 0.01, 0.09);
-      this.tone(1420, 0.05, 'triangle', 0.25, 0.06);
+      this.tone(92, 0.09, 'sine', 0, 0.14);
+      this.tone(1280, 0.055, 'triangle', 0.01, 0.08);
+      this.tone(1420, 0.05, 'triangle', 0.25, 0.05);
     } else {
-      this.tone(secondsLeft % 2 === 0 ? 840 : 690, 0.05, 'sine', 0, 0.06);
-      this.tone(78, 0.08, 'sine', 0, 0.075);
+      this.tone(secondsLeft % 2 === 0 ? 840 : 690, 0.05, 'sine', 0, 0.05);
+      this.tone(78, 0.08, 'sine', 0, 0.065);
     }
   }
 
   playLock() {
-    this.tone(587.33, 0.11, 'triangle', 0, 0.16);
-    this.tone(880.0, 0.24, 'triangle', 0.09, 0.19);
+    this.tone(587.33, 0.11, 'triangle', 0, 0.14);
+    this.tone(880.0, 0.22, 'triangle', 0.09, 0.16);
   }
 
   playDrumroll() {
     this.stopSuspenseMusic();
     for (let i = 0; i < 8; i++) {
-      this.tone(110 + i * 12, 0.09, 'triangle', i * 0.14, 0.11, 700);
+      this.tone(110 + i * 12, 0.09, 'triangle', i * 0.14, 0.09, 700);
     }
   }
 
   playCorrect() {
     this.stopSuspenseMusic();
-    this.tone(523.25, 0.16, 'triangle', 0, 0.18);
-    this.tone(659.25, 0.16, 'triangle', 0.11, 0.18);
-    this.tone(783.99, 0.18, 'triangle', 0.22, 0.2);
-    this.tone(1046.5, 0.48, 'triangle', 0.34, 0.22);
+    this.tone(523.25, 0.16, 'triangle', 0, 0.16);
+    this.tone(659.25, 0.16, 'triangle', 0.11, 0.16);
+    this.tone(783.99, 0.18, 'triangle', 0.22, 0.18);
+    this.tone(1046.5, 0.45, 'triangle', 0.34, 0.2);
   }
 
   playWrong() {
     this.stopSuspenseMusic();
-    this.tone(246.94, 0.22, 'sawtooth', 0, 0.11, 900);
-    this.tone(207.65, 0.24, 'sawtooth', 0.18, 0.11, 800);
-    this.tone(164.81, 0.45, 'sawtooth', 0.36, 0.12, 700);
+    this.tone(246.94, 0.22, 'sawtooth', 0, 0.1, 900);
+    this.tone(207.65, 0.24, 'sawtooth', 0.18, 0.1, 800);
+    this.tone(164.81, 0.42, 'sawtooth', 0.36, 0.11, 700);
   }
 
   playPop() {
-    this.tone(620, 0.07, 'sine', 0, 0.09);
+    this.tone(620, 0.07, 'sine', 0, 0.08);
   }
 
   playFanfare() {
     this.stopSuspenseMusic();
-    this.tone(523.25, 0.15, 'triangle', 0, 0.18);
-    this.tone(659.25, 0.15, 'triangle', 0.12, 0.18);
-    this.tone(783.99, 0.15, 'triangle', 0.24, 0.18);
-    this.tone(1046.5, 0.25, 'triangle', 0.36, 0.2);
-    this.tone(1318.5, 0.52, 'triangle', 0.52, 0.22);
+    this.tone(523.25, 0.15, 'triangle', 0, 0.16);
+    this.tone(659.25, 0.15, 'triangle', 0.12, 0.16);
+    this.tone(783.99, 0.15, 'triangle', 0.24, 0.16);
+    this.tone(1046.5, 0.25, 'triangle', 0.36, 0.18);
+    this.tone(1318.5, 0.5, 'triangle', 0.52, 0.2);
   }
 
   prizeToSpeech(amount, label) {
@@ -268,52 +268,92 @@ class SoundFX {
   }
 
   /**
-   * Time-compresses an AudioBuffer using Hann-windowed OLA so we can drop pitch via
-   * playbackRate (creating a deep male voice) while keeping speech brisk & fast!
+   * Waveform-Similarity Overlap-Add (WSOLA) time-stretching: aligns waveform phase
+   * between overlapping frames via cross-correlation so pitch-shifting sounds smooth
+   * and natural rather than robotic.
    */
-  timeStretchBuffer(ctx, inputBuf, compressRatio) {
-    if (!inputBuf || Math.abs(compressRatio - 1) < 0.04 || inputBuf.length < 2400) {
+  wsolaStretchBuffer(ctx, inputBuf, compressRatio) {
+    if (!inputBuf || Math.abs(compressRatio - 1) < 0.04 || inputBuf.length < 3000) {
       return inputBuf;
     }
     const sr = inputBuf.sampleRate;
-    const frameSize = Math.round(0.042 * sr); // ~42ms frames
-    const hopOut = Math.max(64, Math.round(frameSize / 4));
-    const hopIn = Math.max(64, Math.round(hopOut * compressRatio));
+    const frameSize = Math.round(0.036 * sr); // 36ms frame
+    const hopOut = Math.round(frameSize / 2); // 50% overlap
+    const hopIn = Math.round(hopOut * compressRatio);
+    const searchRadius = Math.round(0.008 * sr); // ±8ms phase search
     const inLen = inputBuf.length;
 
-    if (inLen <= frameSize + hopIn) return inputBuf;
+    if (inLen <= frameSize + hopIn + searchRadius) return inputBuf;
 
-    const numFrames = Math.floor((inLen - frameSize) / hopIn) + 1;
-    const outLen = (numFrames - 1) * hopOut + frameSize;
+    const maxFrames = Math.floor((inLen - frameSize - searchRadius) / hopIn) + 1;
+    const outLen = (maxFrames - 1) * hopOut + frameSize;
     const outBuf = ctx.createBuffer(inputBuf.numberOfChannels, outLen, sr);
 
-    const win = new Float32Array(frameSize);
-    for (let i = 0; i < frameSize; i++) {
-      win[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (frameSize - 1)));
+    const fadeIn = new Float32Array(hopOut);
+    const fadeOut = new Float32Array(hopOut);
+    for (let i = 0; i < hopOut; i++) {
+      const a = 0.5 * (1 - Math.cos((Math.PI * i) / hopOut));
+      fadeIn[i] = a;
+      fadeOut[i] = 1 - a;
     }
 
-    const norm = new Float32Array(outLen);
-    for (let f = 0; f < numFrames; f++) {
-      const outStart = f * hopOut;
-      for (let i = 0; i < frameSize; i++) {
-        norm[outStart + i] += win[i];
+    // Use channel 0 to find optimal phase alignment offset per frame
+    const refData = inputBuf.getChannelData(0);
+    const chosenStarts = new Int32Array(maxFrames);
+    chosenStarts[0] = 0;
+
+    // Temporary reference buffer for frame-to-frame overlap matching
+    const refOut = new Float32Array(outLen);
+    for (let i = 0; i < frameSize; i++) {
+      refOut[i] = refData[i];
+    }
+
+    for (let f = 1; f < maxFrames; f++) {
+      const idealStart = f * hopIn;
+      const outOverlapStart = f * hopOut;
+      const minDelta = Math.max(-searchRadius, -idealStart);
+      const maxDelta = Math.min(searchRadius, inLen - frameSize - idealStart);
+
+      let bestStart = idealStart;
+      let bestScore = -Infinity;
+
+      for (let d = minDelta; d <= maxDelta; d += 2) {
+        const candStart = idealStart + d;
+        let score = 0;
+        for (let i = 0; i < hopOut; i += 2) {
+          score += refOut[outOverlapStart + i] * refData[candStart + i];
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestStart = candStart;
+        }
+      }
+
+      chosenStarts[f] = bestStart;
+      for (let i = 0; i < hopOut; i++) {
+        refOut[outOverlapStart + i] =
+          refOut[outOverlapStart + i] * fadeOut[i] + refData[bestStart + i] * fadeIn[i];
+      }
+      for (let i = hopOut; i < frameSize; i++) {
+        refOut[outOverlapStart + i] = refData[bestStart + i];
       }
     }
 
     for (let ch = 0; ch < inputBuf.numberOfChannels; ch++) {
       const inData = inputBuf.getChannelData(ch);
       const outData = outBuf.getChannelData(ch);
-
-      for (let f = 0; f < numFrames; f++) {
-        const inStart = f * hopIn;
-        const outStart = f * hopOut;
-        for (let i = 0; i < frameSize; i++) {
-          outData[outStart + i] += inData[inStart + i] * win[i];
-        }
+      for (let i = 0; i < frameSize; i++) {
+        outData[i] = inData[i];
       }
-      for (let k = 0; k < outLen; k++) {
-        if (norm[k] > 0.001) {
-          outData[k] /= norm[k];
+      for (let f = 1; f < maxFrames; f++) {
+        const start = chosenStarts[f];
+        const outStart = f * hopOut;
+        for (let i = 0; i < hopOut; i++) {
+          outData[outStart + i] =
+            outData[outStart + i] * fadeOut[i] + inData[start + i] * fadeIn[i];
+        }
+        for (let i = hopOut; i < frameSize; i++) {
+          outData[outStart + i] = inData[start + i];
         }
       }
     }
@@ -344,10 +384,9 @@ class SoundFX {
   }
 
   /**
-   * Plays an AudioBuffer at brisk speed (`speed`, default 1.22x) with independent
-   * deep male pitch (`semitones`, default -4.2) + warm low-shelf baritone boost.
+   * Plays an AudioBuffer loudly through a compressor + warm male EQ at natural brisk speed.
    */
-  playDecodedBuffer(audioBuffer, { semitones = -4.2, speed = 1.22 } = {}, seqId) {
+  playDecodedBuffer(audioBuffer, { semitones = -3.4, speed = 1.16 } = {}, seqId) {
     return new Promise((resolve) => {
       if (seqId !== this.sequenceId || this.muted || !this.voiceEnabled) {
         resolve();
@@ -360,26 +399,42 @@ class SoundFX {
       }
 
       try {
-        const pitchRate = Math.pow(2, semitones / 12); // e.g. -4.2 semitones -> ~0.785x pitch
-        const compressRatio = speed / pitchRate; // ~1.55x compress so final speed = 1.22x!
-        const processedBuf = this.timeStretchBuffer(ctx, audioBuffer, compressRatio);
+        const pitchRate = Math.pow(2, semitones / 12); // -3.4 semitones -> ~0.822x pitch
+        const compressRatio = speed / pitchRate;
+        const processedBuf = this.wsolaStretchBuffer(ctx, audioBuffer, compressRatio);
 
         const source = ctx.createBufferSource();
         source.buffer = processedBuf;
         source.playbackRate.value = pitchRate;
 
-        // Subtle warm studio baritone shelf
+        // Warm deep male vocal chest + clear studio presence
         const lowShelf = ctx.createBiquadFilter();
         lowShelf.type = 'lowshelf';
-        lowShelf.frequency.value = 180;
-        lowShelf.gain.value = 4.5;
+        lowShelf.frequency.value = 165;
+        lowShelf.gain.value = 5.0;
 
-        const gain = ctx.createGain();
-        gain.gain.value = 1.2;
+        const presence = ctx.createBiquadFilter();
+        presence.type = 'peaking';
+        presence.frequency.value = 2600;
+        presence.Q.value = 1.1;
+        presence.gain.value = 2.5;
+
+        // Boost gain loudly through DynamicsCompressor so voice is loud & clear without clipping
+        const boostGain = ctx.createGain();
+        boostGain.gain.value = 2.6;
+
+        const compressor = ctx.createDynamicsCompressor();
+        compressor.threshold.value = -16;
+        compressor.knee.value = 10;
+        compressor.ratio.value = 6;
+        compressor.attack.value = 0.003;
+        compressor.release.value = 0.14;
 
         source.connect(lowShelf);
-        lowShelf.connect(gain);
-        gain.connect(ctx.destination);
+        lowShelf.connect(presence);
+        presence.connect(boostGain);
+        boostGain.connect(compressor);
+        compressor.connect(ctx.destination);
 
         this._activeSource = source;
         source.onended = () => {
@@ -442,7 +497,7 @@ class SoundFX {
           utter.lang = isHindi ? 'hi-IN' : 'en-IN';
         }
         utter.rate = item.rate ?? 1.05;
-        utter.pitch = item.pitch ?? 0.62;
+        utter.pitch = item.pitch ?? 0.68;
         utter.volume = 1.0;
         this._activeUtterances.push(utter);
         utter.onend = done;
@@ -454,7 +509,7 @@ class SoundFX {
     });
   }
 
-  async speak(text, { lang = 'hi-IN', semitones = -4.2, speed = 1.22, hinglishText } = {}) {
+  async speak(text, { lang = 'hi-IN', semitones = -3.4, speed = 1.16, hinglishText } = {}) {
     if (this.muted || !this.voiceEnabled || !text) return;
     const mySeqId = ++this.sequenceId;
     this.stopCurrentAudio();
@@ -518,8 +573,8 @@ class SoundFX {
         await this.playDecodedBuffer(
           decodedBuf,
           {
-            semitones: item.semitones ?? -4.2,
-            speed: item.speed ?? 1.22,
+            semitones: item.semitones ?? -3.4,
+            speed: item.speed ?? 1.16,
           },
           mySeqId
         );

@@ -1,5 +1,5 @@
 const { selectQuestions } = require('./questions');
-const { formatRupees } = require('./ladder');
+const { formatRupees, getSafeMilestonePrize } = require('./ladder');
 
 const BOT_TIMING_BY_DIFFICULTY = {
   easy: { minMs: 5500, maxMs: 12200, accuracy: 0.62 },
@@ -57,6 +57,7 @@ class KbcGameEngine {
           avatar: slot.occupant.avatar,
           isBot: slot.occupant.isBot,
           score: 0,
+          safePrize: 0,
           prizeLabel: '₹0',
           wins: 0,
           streak: 0,
@@ -304,6 +305,7 @@ class KbcGameEngine {
         pStats.score = isSoloMatch
           ? q.prizeAmount
           : Math.min(MAX_ACHIEVEMENT_RUPEES, pStats.score + q.prizeAmount);
+        pStats.safePrize = Math.max(pStats.safePrize, getSafeMilestonePrize(pStats.score));
         pStats.prizeLabel = formatRupees(pStats.score);
         pStats.streak += 1;
         pStats.bestStreak = Math.max(pStats.bestStreak, pStats.streak);
@@ -314,9 +316,11 @@ class KbcGameEngine {
       } else {
         pStats.streak = 0;
         if (sub && !sub.isCorrect) {
-          // Wrong answer eliminates the player; they keep their already-won prize!
+          // Wrong answer eliminates player & drops their payout to their highest Safe Padav!
           pStats.wrongCount += 1;
           pStats.eliminated = true;
+          pStats.score = pStats.safePrize;
+          pStats.prizeLabel = formatRupees(pStats.score);
           eliminatedThisRound.push(playerId);
         }
       }

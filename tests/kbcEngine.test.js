@@ -3,7 +3,12 @@ const assert = require('node:assert/strict');
 const { RoomManager } = require('../src/rooms/roomManager');
 const { KbcGameEngine } = require('../src/games/kbc/engine');
 const { QUESTIONS, selectQuestions } = require('../src/games/kbc/questions');
-const { PRIZE_LADDER_16, formatRupees } = require('../src/games/kbc/ladder');
+const {
+  PRIZE_LADDER_16,
+  SAFE_MILESTONES,
+  getSafeMilestonePrize,
+  formatRupees,
+} = require('../src/games/kbc/ladder');
 const { getGameMeta } = require('../src/games/registry');
 
 function createEventWaiter() {
@@ -33,7 +38,20 @@ test('KBC has 5,000+ unique bilingual questions, progressive ₹7 Crore ladder, 
   assert.equal(meta.defaultSettings.language, 'both');
 
   assert.equal(PRIZE_LADDER_16[0].amount, 1000);
+  assert.equal(PRIZE_LADDER_16[4].amount, 40000);
+  assert.equal(PRIZE_LADDER_16[5].amount, 100000);
+  assert.equal(PRIZE_LADDER_16[11].amount, 5000000);
+  assert.equal(PRIZE_LADDER_16[12].amount, 10000000);
   assert.equal(PRIZE_LADDER_16[15].amount, 70000000);
+  assert.deepEqual(SAFE_MILESTONES, [40000, 100000, 5000000, 10000000, 70000000]);
+  assert.equal(getSafeMilestonePrize(20000), 0);
+  assert.equal(getSafeMilestonePrize(40000), 40000);
+  assert.equal(getSafeMilestonePrize(80000), 40000);
+  assert.equal(getSafeMilestonePrize(1600000), 100000);
+  assert.equal(getSafeMilestonePrize(5000000), 5000000);
+  assert.equal(getSafeMilestonePrize(20000000), 10000000);
+  assert.equal(formatRupees(100000), '₹1 Lakh');
+  assert.equal(formatRupees(5000000), '₹50 Lakh');
   assert.equal(formatRupees(70000000), '₹7 Crore');
 
   assert.ok(QUESTIONS.length >= 5000, `Expected >= 5000 questions, got ${QUESTIONS.length}`);
@@ -124,47 +142,71 @@ test('KbcGameEngine eliminates wrong-answer players while survivors continue to 
   engine.destroy();
 });
 
-test('Solo KBC ends immediately on wrong answer and awards already-won prize', async () => {
-  const rm = new RoomManager();
-  const { room } = rm.createRoom({ socketId: 'solo1', playerName: 'Aarav', gameId: 'kbc' });
-  room.gameSettings.rounds = 3;
+test('Solo KBC drops to ₹0 if lost before ₹40K, and locks Safe Padav ₹40K / ₹1 Lakh once crossed', async () => {
+  // Case A: Win ₹1,000 then lose before ₹40,000 -> receives ₹0
+  const rmA = new RoomManager();
+  const { room: roomA } = rmA.createRoom({ socketId: 'soloA', playerName: 'Aarav', gameId: 'kbc' });
+  roomA.gameSettings.rounds = 16;
 
-  const bus = createEventWaiter();
-  const engine = new KbcGameEngine({
-    room,
-    emit: bus.emit,
-    timingOverrides: { getReadyMs: 10, readingFallbackMs: 200, questionMs: 80, roundResultMs: 20 },
+  const busA = createEventWaiter();
+  const engA = new KbcGameEngine({
+    room: roomA,
+    emit: busA.emit,
+    timingOverrides: { getReadyMs: 5, readingFallbackMs: 200, questionMs: 80, roundResultMs: 15 },
   });
 
-  // Q1 right -> wins ₹1,000
-  const q1Wait = bus.waitFor('kbc:question');
-  engine.start();
-  await q1Wait;
-  engine.startClock();
-  const res1Wait = bus.waitFor('kbc:round_result');
-  engine.submitAnswer('solo1', engine.questions[0].correctIndex);
-  const res1 = await res1Wait;
+  let qWait = busA.waitFor('kbc:question');
+  engA.start();
+  await qWait;
+  engA.startClock();
+  let rWait = busA.waitFor('kbc:round_result');
+  engA.submitAnswer('soloA', engA.questions[0].correctIndex);
+  const res1 = await rWait;
   assert.equal(res1.scoreboard[0].score, 1000);
-  assert.equal(res1.matchEndingOnLoss, false);
 
-  // Q2 wrong -> eliminated, keeps ₹1,000 won prize, and ends game
-  const q2Wait = bus.waitFor('kbc:question');
-  engine.signalResultDone();
-  await q2Wait;
-  engine.startClock();
-  const res2Wait = bus.waitFor('kbc:round_result');
-  const gameOverWait = bus.waitFor('kbc:game_over');
-  const wrongQ2 = (engine.questions[1].correctIndex + 1) % 4;
-  engine.submitAnswer('solo1', wrongQ2);
+  qWait = busA.waitFor('kbc:question');
+  engA.signalResultDone();
+  await qWait;
+  engA.startClock();
+  const overA = busA.waitFor('kbc:game_over');
+  engA.submitAnswer('soloA', (engA.questions[1].correctIndex + 1) % 4);
+  const endA = await overA;
+  assert.equal(endA.endedByElimination, true);
+  assert.equal(endA.winner.score, 0, 'Losing before ₹40,000 yields ₹0');
+  engA.destroy();
 
-  const res2 = await res2Wait;
-  assert.equal(res2.matchEndingOnLoss, true);
-  assert.deepEqual(res2.eliminatedPlayerIds, ['solo1']);
+  // Case B: Cross ₹40,000 (Q5) and ₹1 Lakh (Q6), reach ₹2 Lakh (Q7), then lose on Q8 -> keeps ₹1 Lakh
+  const rmB = new RoomManager();
+  const { room: roomB } = rmB.createRoom({ socketId: 'soloB', playerName: 'Diya', gameId: 'kbc' });
+  roomB.gameSettings.rounds = 16;
 
-  const gameOver = await gameOverWait;
-  assert.equal(gameOver.endedByElimination, true);
-  assert.equal(gameOver.winner.score, 1000);
-  assert.equal(gameOver.winner.prizeLabel, '₹1,000');
+  const busB = createEventWaiter();
+  const engB = new KbcGameEngine({
+    room: roomB,
+    emit: busB.emit,
+    timingOverrides: { getReadyMs: 5, readingFallbackMs: 200, questionMs: 80, roundResultMs: 15 },
+  });
 
-  engine.destroy();
+  const qFirst = busB.waitFor('kbc:question');
+  engB.start();
+  await qFirst;
+
+  for (let i = 0; i < 7; i++) {
+    engB.startClock();
+    const rw = busB.waitFor('kbc:round_result');
+    engB.submitAnswer('soloB', engB.questions[i].correctIndex);
+    await rw;
+    const nq = busB.waitFor('kbc:question');
+    engB.signalResultDone();
+    await nq;
+  }
+
+  // Now at Q8 (already won ₹2 Lakh, highest Safe Padav crossed is ₹1 Lakh) -> lose on Q8
+  engB.startClock();
+  const overB = busB.waitFor('kbc:game_over');
+  engB.submitAnswer('soloB', (engB.questions[7].correctIndex + 1) % 4);
+  const endB = await overB;
+  assert.equal(endB.winner.score, 100000, 'Crossing ₹1 Lakh guarantees ₹1 Lakh on later loss');
+  assert.equal(endB.winner.prizeLabel, '₹1 Lakh');
+  engB.destroy();
 });

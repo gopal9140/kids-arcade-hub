@@ -102,10 +102,16 @@ function formatRupeesSafe(amount, fallbackLabel) {
   const num = Number(amount) || 0;
   if (num >= 10000000) {
     const cr = num / 10000000;
-    return `₹${Number.isInteger(cr) ? cr : cr.toFixed(1)} Crore`;
+    const clean = Number.isInteger(cr) ? String(cr) : cr.toFixed(2).replace(/\.?0+$/, '');
+    return `₹${clean} Crore`;
+  }
+  if (num >= 100000) {
+    const lakh = num / 100000;
+    const clean = Number.isInteger(lakh) ? String(lakh) : lakh.toFixed(2).replace(/\.?0+$/, '');
+    return `₹${clean} Lakh`;
   }
   if (num > 0) return `₹${num.toLocaleString('en-IN')}`;
-  return '₹1,000';
+  return '₹0';
 }
 
 function showToast(message, isError = false) {
@@ -584,8 +590,8 @@ function connectSocket() {
           text: `अगला सवाल, ${prizeLabel} के लिए! तैयार हो जाइए।`,
           hinglishText: `Agla sawaal, ${spokenPrize} ke liye! Taiyaar ho jaiye.`,
           lang: 'hi-IN',
-          semitones: -4.2,
-          speed: 1.24,
+          semitones: -3.4,
+          speed: 1.18,
         },
       ],
       () => {
@@ -683,8 +689,8 @@ function connectSocket() {
             window.soundFX.speak(`ऑप्शन ${LETTERS[idx]}, लॉक किया जाए!`, {
               lang: 'hi-IN',
               hinglishText: `Option ${LETTERS[idx]}, lock kiya jaaye!`,
-              semitones: -4.2,
-              speed: 1.24,
+              semitones: -3.4,
+              speed: 1.18,
             });
           }
         });
@@ -699,29 +705,29 @@ function connectSocket() {
         text: data.questionHi,
         hinglishText: data.questionHinglish,
         lang: 'hi-IN',
-        semitones: -4.2,
-        speed: 1.22,
+        semitones: -3.4,
+        speed: 1.16,
       });
     } else if (lang === 'en') {
       speechItems.push({
         text: data.question,
         lang: 'en-IN',
-        semitones: -4.2,
-        speed: 1.22,
+        semitones: -3.4,
+        speed: 1.16,
       });
     } else {
       speechItems.push({
         text: data.question,
         lang: 'en-IN',
-        semitones: -4.2,
-        speed: 1.22,
+        semitones: -3.4,
+        speed: 1.16,
       });
       speechItems.push({
         text: data.questionHi,
         hinglishText: data.questionHinglish,
         lang: 'hi-IN',
-        semitones: -4.2,
-        speed: 1.22,
+        semitones: -3.4,
+        speed: 1.16,
       });
     }
 
@@ -792,8 +798,8 @@ function connectSocket() {
           text: 'समय समाप्त! कंप्यूटर महाशय, बताइए इसका सही जवाब क्या है?',
           hinglishText: 'Samay samapt! Computer mahashay, batayein iska sahi jawaab kya hai?',
           lang: 'hi-IN',
-          semitones: -4.2,
-          speed: 1.24,
+          semitones: -3.4,
+          speed: 1.18,
         },
       ],
       () => {
@@ -829,15 +835,15 @@ function connectSocket() {
 
         if (iLocked && !iWasCorrect) {
           els.kbcResultEmoji.textContent = '📚';
-          els.kbcHostStatus.textContent = `Galat jawaab! Aap haar gaye (Won: ${myWonPrizeLabel}) — Next baar aaiye aur padhai karke!`;
-          els.kbcResultHeadline.textContent = `Galat Jawaab! Aap Haar Gaye — Won ${myWonPrizeLabel}! Next baar aaiye aur padhai karke! 📚`;
+          els.kbcHostStatus.textContent = `Galat jawaab! Safe Prize: ${myWonPrizeLabel} — Next baar aaiye aur padhai karke!`;
+          els.kbcResultHeadline.textContent = `Galat Jawaab! Aap Haar Gaye — Safe Prize: ${myWonPrizeLabel}! Next baar aaiye aur padhai karke! 📚`;
           window.soundFX.playWrong();
           revealSpeechItem = {
-            text: `गलत जवाब! आप यह खेल हार गए हैं। आपकी जीती हुई राशि है ${spokenMyWon}। नेक्स्ट बार आइए और पढ़ाई करके!`,
-            hinglishText: `Galat jawaab! Aap haar gaye hain. Aapki jeeti hui rashi hai ${spokenMyWon}. Next baar aaiye aur padhai karke!`,
+            text: `गलत जवाब! आप यह खेल हार गए हैं। आपकी सुरक्षित जीती राशि है ${spokenMyWon}। नेक्स्ट बार आइए और पढ़ाई करके!`,
+            hinglishText: `Galat jawaab! Aap haar gaye hain. Aapki surakshit rashi hai ${spokenMyWon}. Next baar aaiye aur padhai karke!`,
             lang: 'hi-IN',
-            semitones: -4.4,
-            speed: 1.2,
+            semitones: -3.6,
+            speed: 1.15,
           };
         } else if (data.winner) {
           const sec = (data.winner.responseTimeMs / 1000).toFixed(2);
@@ -857,8 +863,8 @@ function connectSocket() {
             text: `सही जवाब! वाह! अद्भुत! ${data.winner.name} ने जीते ${spokenWon}!`,
             hinglishText: `Sahi jawaab! Wah! Adbhut! ${data.winner.name} ne jeete ${spokenWon}!`,
             lang: 'hi-IN',
-            semitones: -3.2,
-            speed: 1.24,
+            semitones: -2.6,
+            speed: 1.18,
           };
         } else {
           els.kbcResultEmoji.textContent = '⏰';
@@ -869,8 +875,8 @@ function connectSocket() {
             text: `समय समाप्त! सही जवाब है ऑप्शन ${LETTERS[data.correctIndex]}, ${data.correctOptionHi || data.correctOption}.`,
             hinglishText: `Samay samapt! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}, ${data.correctOption}.`,
             lang: 'hi-IN',
-            semitones: -4.2,
-            speed: 1.2,
+            semitones: -3.4,
+            speed: 1.16,
           };
         }
 
@@ -953,8 +959,8 @@ function connectSocket() {
         {
           lang: 'hi-IN',
           hinglishText: `Badhaai ho ${winner.name}! Aapne is khel mein jeete hain ${spokenTotal}!`,
-          semitones: -3.6,
-          speed: 1.22,
+          semitones: -2.8,
+          speed: 1.18,
         }
       );
     } else if (data.endedByElimination) {
@@ -964,8 +970,8 @@ function connectSocket() {
         {
           lang: 'hi-IN',
           hinglishText: `Aapki jeeti hui rashi hai ${spokenWon}. Next baar aaiye aur padhai karke!`,
-          semitones: -4.2,
-          speed: 1.2,
+          semitones: -3.4,
+          speed: 1.16,
         }
       );
     }
