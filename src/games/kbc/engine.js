@@ -43,6 +43,7 @@ class KbcGameEngine {
     this.questionStartedAt = 0;
     this.submissions = new Map();
     this.roundWinner = null;
+    this.endAfterResult = false;
     this.timers = new Set();
     this.destroyed = false;
 
@@ -62,6 +63,7 @@ class KbcGameEngine {
           bestStreak: 0,
           fastestMs: null,
           wrongCount: 0,
+          eliminated: false,
         });
       }
     }
@@ -96,6 +98,7 @@ class KbcGameEngine {
   getScoreboard() {
     return Array.from(this.playerStats.values()).sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
+      if (a.eliminated !== b.eliminated) return a.eliminated ? 1 : -1;
       if (b.wins !== a.wins) return b.wins - a.wins;
       if (a.fastestMs !== null && b.fastestMs !== null) return a.fastestMs - b.fastestMs;
       if (a.fastestMs !== null) return -1;
@@ -106,14 +109,23 @@ class KbcGameEngine {
 
   getActivePlayers() {
     return this.room.slots
-      .filter((s) => s.occupant && this.playerStats.has(s.occupant.id))
+      .filter((s) => {
+        if (!s.occupant) return false;
+        const st = this.playerStats.get(s.occupant.id);
+        return Boolean(st && !st.eliminated);
+      })
       .map((s) => s.occupant);
   }
 
   nextRound() {
     this.clearAllTimers();
-    this.currentRoundIndex += 1;
 
+    if (this.endAfterResult) {
+      this.finishGame();
+      return;
+    }
+
+    this.currentRoundIndex += 1;
     if (this.currentRoundIndex >= this.questions.length) {
       this.finishGame();
       return;
@@ -138,7 +150,6 @@ class KbcGameEngine {
       scoreboard: this.getScoreboard(),
     });
 
-    // Wait for host speech + 2s pause (kbc:ready_done) or fallback
     this.schedule(() => this.presentQuestion(), this.getReadyFallbackMs);
   }
 
@@ -148,10 +159,6 @@ class KbcGameEngine {
     }
   }
 
-  /**
-   * Phase 1: Present the question on screen while Host reads it calmly in English + Hindi.
-   * Timer does NOT start until reading finishes + 2s pause (kbc:start_clock) or readingFallbackMs.
-   */
   presentQuestion() {
     if (this.phase !== 'get_ready') return;
     this.clearAllTimers();
@@ -180,13 +187,9 @@ class KbcGameEngine {
       scoreboard: this.getScoreboard(),
     });
 
-    // Safety fallback so clock always starts even if host muted voice or disconnected
     this.schedule(() => this.startClock(), this.readingFallbackMs);
   }
 
-  /**
-   * Phase 2: Host finished reading the question — start the 15-second countdown & AI bots!
-   */
   startClock() {
     if (this.phase !== 'reading') return;
     this.clearAllTimers();
@@ -232,8 +235,15 @@ class KbcGameEngine {
     if (this.phase !== 'question') {
       return { accepted: false, reason: 'Wait for the host to finish reading the question!' };
     }
-    if (!this.playerStats.has(playerId)) {
+    const stats = this.playerStats.get(playerId);
+    if (!stats) {
       return { accepted: false, reason: 'Player is not in this match.' };
+    }
+    if (stats.eliminated) {
+      return {
+        accepted: false,
+        reason: 'You were eliminated! Next baar aaiye aur padhai karke!',
+      };
     }
     if (this.submissions.has(playerId)) {
       return { accepted: false, reason: 'Answer already locked for this question.' };
@@ -252,7 +262,6 @@ class KbcGameEngine {
       isCorrect,
     });
 
-    const stats = this.playerStats.get(playerId);
     this.emit('kbc:player_locked', {
       playerId,
       playerName: stats.name,
@@ -270,8 +279,8 @@ class KbcGameEngine {
     this.phase = 'round_result';
 
     const q = this.questions[this.currentRoundIndex];
-    const activePlayers = this.getActivePlayers();
-    const isSolo = activePlayers.length === 1;
+    const activeBeforeRound = this.getActivePlayers();
+    const isSoloMatch = this.playerStats.size === 1;
 
     let fastestCorrectEntry = null;
     for (const [playerId, sub] of this.submissions.entries()) {
@@ -283,12 +292,16 @@ class KbcGameEngine {
     }
 
     const winnerId = fastestCorrectEntry ? fastestCorrectEntry.playerId : null;
+    const eliminatedThisRound = [];
 
-    for (const [playerId, pStats] of this.playerStats.entries()) {
+    for (const player of activeBeforeRound) {
+      const playerId = player.id;
+      const pStats = this.playerStats.get(playerId);
       const sub = this.submissions.get(playerId);
+
       if (playerId === winnerId) {
         pStats.wins += 1;
-        pStats.score = isSolo
+        pStats.score = isSoloMatch
           ? q.prizeAmount
           : Math.min(MAX_ACHIEVEMENT_RUPEES, pStats.score + q.prizeAmount);
         pStats.prizeLabel = formatRupees(pStats.score);
@@ -301,7 +314,10 @@ class KbcGameEngine {
       } else {
         pStats.streak = 0;
         if (sub && !sub.isCorrect) {
+          // Wrong answer eliminates the player; they keep their already-won prize!
           pStats.wrongCount += 1;
+          pStats.eliminated = true;
+          eliminatedThisRound.push(playerId);
         }
       }
 
@@ -327,9 +343,14 @@ class KbcGameEngine {
       this.roundWinner = null;
     }
 
-    const roundSubmissions = activePlayers
+    const survivors = this.getActivePlayers();
+    const survivingHumans = survivors.filter((p) => !p.isBot);
+    this.endAfterResult = survivors.length === 0 || survivingHumans.length === 0;
+
+    const roundSubmissions = activeBeforeRound
       .map((player) => {
         const sub = this.submissions.get(player.id);
+        const pStats = this.playerStats.get(player.id);
         return {
           id: player.id,
           name: player.name,
@@ -339,6 +360,8 @@ class KbcGameEngine {
           responseTimeMs: sub ? sub.responseTimeMs : null,
           isCorrect: sub ? sub.isCorrect : false,
           isWinner: player.id === winnerId,
+          eliminated: pStats.eliminated,
+          finalPrizeLabel: pStats.prizeLabel,
         };
       })
       .sort((a, b) => {
@@ -364,6 +387,8 @@ class KbcGameEngine {
       funFact: q.funFact,
       funFactHi: q.funFactHi,
       winner: this.roundWinner,
+      eliminatedPlayerIds: eliminatedThisRound,
+      matchEndingOnLoss: this.endAfterResult,
       roundSubmissions,
       nextDelayMs: this.roundResultFallbackMs,
       scoreboard: this.getScoreboard(),
@@ -402,6 +427,7 @@ class KbcGameEngine {
     this.emit('kbc:game_over', {
       scoreboard,
       winner: scoreboard[0] || null,
+      endedByElimination: this.endAfterResult,
       maxAchievementLabel: '₹7 Crore',
       awards: {
         fastestPlayer,

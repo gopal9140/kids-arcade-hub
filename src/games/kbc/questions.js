@@ -1,14 +1,11 @@
 const { getLadderForRounds } = require('./ladder');
+const { buildFactQuestions } = require('./factBank');
+const { buildMathQuestions } = require('./mathGenerator');
 
 /**
- * Bilingual (English + Hindi + Hinglish voice) KBC question bank:
- * - 'easy'   (₹1,000 – ₹40,000)
- * - 'medium' (₹80,000 – ₹12,50,000)
- * - 'hard'   (₹25,00,000 – ₹2 Crore)
- * - 'expert' (₹3.5 Crore – ₹7 Crore)
+ * Curated core questions (English + Hindi + Hinglish).
  */
-const QUESTIONS = [
-  // ======================== EASY (Levels 1-5) ========================
+const CURATED_QUESTIONS = [
   {
     id: 'e1',
     category: 'animals',
@@ -89,32 +86,6 @@ const QUESTIONS = [
   },
   {
     id: 'e7',
-    category: 'math',
-    difficulty: 'easy',
-    question: 'How many sides does a hexagon have?',
-    questionHi: 'षट्भुज (Hexagon) की कितनी भुजाएँ होती हैं?',
-    questionHinglish: 'Hexagon yaani shatbhuj ki kitni bhujayein hoti hain?',
-    options: ['4', '5', '6', '8'],
-    optionsHi: ['4', '5', '6', '8'],
-    correctIndex: 2,
-    funFact: 'Honeybees build their hives in hexagons because they fit together tightly!',
-    funFactHi: 'मधुमक्खियाँ अपना छत्ता षट्भुज आकार में बनाती हैं ताकि जगह बर्बाद न हो!',
-  },
-  {
-    id: 'e8',
-    category: 'math',
-    difficulty: 'easy',
-    question: 'How many minutes are there in 1 hour?',
-    questionHi: '1 घंटे में कितने मिनट होते हैं?',
-    questionHinglish: 'Ek ghante mein kitne minute hote hain?',
-    options: ['30', '45', '60', '100'],
-    optionsHi: ['30', '45', '60', '100'],
-    correctIndex: 2,
-    funFact: 'There are 60 minutes in an hour and 60 seconds in each minute.',
-    funFactHi: '1 घंटे में 60 मिनट और 1 मिनट में 60 सेकंड होते हैं।',
-  },
-  {
-    id: 'e9',
     category: 'animals',
     difficulty: 'easy',
     question: 'How many legs does an octopus have?',
@@ -127,7 +98,7 @@ const QUESTIONS = [
     funFactHi: 'ऑक्टोपस के तीन दिल होते हैं और उसका खून नीला होता है!',
   },
   {
-    id: 'e10',
+    id: 'e8',
     category: 'gk',
     difficulty: 'easy',
     question: 'How many spokes are in the Ashoka Chakra on the Indian national flag?',
@@ -140,33 +111,7 @@ const QUESTIONS = [
     funFactHi: '24 तीलियाँ दिन के 24 घंटों और निरंतर प्रगति का प्रतीक हैं।',
   },
   {
-    id: 'e11',
-    category: 'space',
-    difficulty: 'easy',
-    question: 'Which planet is famous for its bright rings?',
-    questionHi: 'कौन सा ग्रह अपने चमकदार छल्लों (Rings) के लिए प्रसिद्ध है?',
-    questionHinglish: 'Kaun sa grah apne chamakdaar rings ke liye prasiddh hai?',
-    options: ['Mercury', 'Saturn', 'Mars', 'Earth'],
-    optionsHi: ['बुध', 'शनि', 'मंगल', 'पृथ्वी'],
-    correctIndex: 1,
-    funFact: 'Saturn’s rings are made of billions of chunks of ice and rock.',
-    funFactHi: 'शनि ग्रह के छल्ले बर्फ और चट्टानों के अरबों टुकड़ों से बने हैं।',
-  },
-  {
-    id: 'e12',
-    category: 'math',
-    difficulty: 'easy',
-    question: 'If you have 3 dozen bananas, how many bananas do you have?',
-    questionHi: 'यदि आपके पास 3 दर्जन केले हैं, तो कुल कितने केले हैं?',
-    questionHinglish: 'Yadi aapke paas teen darjan kele hain, toh kul kitne kele hain?',
-    options: ['24', '30', '36', '42'],
-    optionsHi: ['24', '30', '36', '42'],
-    correctIndex: 2,
-    funFact: '1 dozen equals 12, so 3 × 12 = 36!',
-    funFactHi: '1 दर्जन में 12 होते हैं, इसलिए 3 × 12 = 36 केले!',
-  },
-  {
-    id: 'e13',
+    id: 'e9',
     category: 'animals',
     difficulty: 'easy',
     question: 'Which is the fastest land animal in the world?',
@@ -179,7 +124,7 @@ const QUESTIONS = [
     funFactHi: 'चीता 100 किलोमीटर प्रति घंटे से भी ज़्यादा तेज़ दौड़ सकता है!',
   },
   {
-    id: 'e14',
+    id: 'e10',
     category: 'gk',
     difficulty: 'easy',
     question: 'How many players play on the field for one cricket team?',
@@ -191,8 +136,6 @@ const QUESTIONS = [
     funFact: 'Each cricket team has 11 active players, just like football!',
     funFactHi: 'फ़ुटबॉल की तरह क्रिकेट की एक टीम में भी 11 खिलाड़ी होते हैं।',
   },
-
-  // ======================== MEDIUM (Levels 6-10) ========================
   {
     id: 'm1',
     category: 'space',
@@ -249,45 +192,6 @@ const QUESTIONS = [
     id: 'm5',
     category: 'gk',
     difficulty: 'medium',
-    question: 'Which city in Rajasthan is known as the "Pink City"?',
-    questionHi: 'राजस्थान के किस शहर को "गुलाबी शहर (Pink City)" कहा जाता है?',
-    questionHinglish: 'Rajasthan ke kis shahar ko Pink City kaha jaata hai?',
-    options: ['Udaipur', 'Jaipur', 'Jodhpur', 'Bikaner'],
-    optionsHi: ['उदयपुर', 'जयपुर', 'जोधपुर', 'बीकानेर'],
-    correctIndex: 1,
-    funFact: 'Jaipur was painted terracotta pink in 1876 to welcome guests with hospitality!',
-    funFactHi: '1876 में अतिथियों के स्वागत के लिए जयपुर को गुलाबी रंग से रंगा गया था!',
-  },
-  {
-    id: 'm6',
-    category: 'math',
-    difficulty: 'medium',
-    question: 'What is the only even prime number?',
-    questionHi: 'एकमात्र सम अभाज्य संख्या (Even Prime Number) कौन सी है?',
-    questionHinglish: 'Ekmatra even prime number kaun sa hai?',
-    options: ['0', '2', '4', '6'],
-    optionsHi: ['0', '2', '4', '6'],
-    correctIndex: 1,
-    funFact: '2 is divisible only by 1 and 2; every other even number is divisible by 2!',
-    funFactHi: '2 केवल 1 और स्वयं से विभाजित होती है; बाकी सभी सम संख्याएँ 2 से कट जाती हैं!',
-  },
-  {
-    id: 'm7',
-    category: 'math',
-    difficulty: 'medium',
-    question: 'A square has a perimeter of 36 cm. How long is each side?',
-    questionHi: 'एक वर्ग (Square) का परिमाप 36 सेमी है, तो उसकी एक भुजा कितनी होगी?',
-    questionHinglish: 'Ek square ka perimeter 36 centimeter hai, toh uski ek bhuja kitni hogi?',
-    options: ['6 cm', '8 cm', '9 cm', '12 cm'],
-    optionsHi: ['6 सेमी', '8 सेमी', '9 सेमी', '12 सेमी'],
-    correctIndex: 2,
-    funFact: 'A square has 4 equal sides, so 36 ÷ 4 = 9 cm!',
-    funFactHi: 'वर्ग की 4 बराबर भुजाएँ होती हैं, इसलिए 36 ÷ 4 = 9 सेमी!',
-  },
-  {
-    id: 'm8',
-    category: 'gk',
-    difficulty: 'medium',
     question: 'Who wrote the Indian national anthem "Jana Gana Mana"?',
     questionHi: 'भारत का राष्ट्रगान "जन गण मन" किसने लिखा था?',
     questionHinglish: 'Bharat ka rashtragaan Jana Gana Mana kisne likha tha?',
@@ -298,20 +202,7 @@ const QUESTIONS = [
     funFactHi: 'रवींद्रनाथ टैगोर नोबेल पुरस्कार जीतने वाले पहले एशियाई व्यक्ति थे!',
   },
   {
-    id: 'm9',
-    category: 'space',
-    difficulty: 'medium',
-    question: 'Which is the hottest planet in our Solar System?',
-    questionHi: 'हमारे सौर मंडल का सबसे गर्म ग्रह कौन सा है?',
-    questionHinglish: 'Hamare saur mandal ka sabse garam grah kaun sa hai?',
-    options: ['Mercury', 'Venus', 'Mars', 'Jupiter'],
-    optionsHi: ['बुध', 'शुक्र', 'मंगल', 'बृहस्पति'],
-    correctIndex: 1,
-    funFact: 'Even though Mercury is closest to the Sun, Venus traps heat under thick clouds!',
-    funFactHi: 'सूर्य के सबसे पास बुध है, लेकिन घने बादलों के कारण शुक्र सबसे गर्म ग्रह है!',
-  },
-  {
-    id: 'm10',
+    id: 'm6',
     category: 'animals',
     difficulty: 'medium',
     question: 'Which bird is the only bird known to fly backwards?',
@@ -323,34 +214,6 @@ const QUESTIONS = [
     funFact: 'Hummingbirds beat their wings up to 80 times per second!',
     funFactHi: 'हमिंगबर्ड एक सेकंड में लगभग 80 बार अपने पंख फड़फड़ा सकती है!',
   },
-  {
-    id: 'm11',
-    category: 'gk',
-    difficulty: 'medium',
-    question: 'Which country is the birthplace of the game of Chess (Chaturanga)?',
-    questionHi: 'शतरंज (चतुरंग) खेल का जन्म किस देश में हुआ था?',
-    questionHinglish: 'Shatranj yaani chess khel ka janm kis desh mein hua tha?',
-    options: ['China', 'Greece', 'India', 'Egypt'],
-    optionsHi: ['चीन', 'यूनान', 'भारत', 'मिस्र'],
-    correctIndex: 2,
-    funFact: 'Chess began in ancient India around 1,500 years ago as Chaturanga.',
-    funFactHi: 'शतरंज की शुरुआत लगभग 1,500 साल पहले प्राचीन भारत में "चतुरंग" के रूप में हुई थी।',
-  },
-  {
-    id: 'm12',
-    category: 'math',
-    difficulty: 'medium',
-    question: 'If a train travels at 60 km/h, how far does it travel in 2 hours 30 minutes?',
-    questionHi: 'यदि एक ट्रेन 60 किमी/घंटा की रफ़्तार से चले, तो 2 घंटे 30 मिनट में कितनी दूरी तय करेगी?',
-    questionHinglish: 'Yadi ek train 60 kilometer prati ghanta ki raftaar se chale, toh dhai ghante mein kitni doori tay karegi?',
-    options: ['120 km', '140 km', '150 km', '180 km'],
-    optionsHi: ['120 किमी', '140 किमी', '150 किमी', '180 किमी'],
-    correctIndex: 2,
-    funFact: '60 × 2 = 120 km, plus half of 60 (30 km) = 150 km!',
-    funFactHi: '2 घंटे में 120 किमी और आधे घंटे में 30 किमी, कुल 150 किमी!',
-  },
-
-  // ======================== HARD (Levels 11-14) ========================
   {
     id: 'h1',
     category: 'space',
@@ -366,19 +229,6 @@ const QUESTIONS = [
   },
   {
     id: 'h2',
-    category: 'gk',
-    difficulty: 'hard',
-    question: 'What is the SI unit used to measure electric current?',
-    questionHi: 'विद्युत धारा (Electric Current) मापने की SI इकाई क्या है?',
-    questionHinglish: 'Electric current maapne ki SI ikai kya hai?',
-    options: ['Volt', 'Watt', 'Ampere', 'Ohm'],
-    optionsHi: ['वोल्ट', 'वाट', 'एम्पीयर', 'ओम'],
-    correctIndex: 2,
-    funFact: 'It is named after French physicist André-Marie Ampère!',
-    funFactHi: 'इसका नाम फ्रांसीसी वैज्ञानिक आंद्रे-मैरी एम्पीयर के नाम पर रखा गया है!',
-  },
-  {
-    id: 'h3',
     category: 'animals',
     difficulty: 'hard',
     question: 'What is the hardest naturally occurring substance in the human body?',
@@ -387,11 +237,11 @@ const QUESTIONS = [
     options: ['Skull Bone', 'Tooth Enamel', 'Knee Cap', 'Fingernail'],
     optionsHi: ['खोपड़ी की हड्डी', 'दांतों का इनेमल', 'घुटने की हड्डी', 'नाखून'],
     correctIndex: 1,
-    funFact: 'Tooth enamel is even harder than steel on the Mohs scale, though brittle!',
+    funFact: 'Tooth enamel is even harder than bone!',
     funFactHi: 'दांतों का इनेमल हमारी हड्डियों से भी ज़्यादा मज़बूत और कठोर होता है!',
   },
   {
-    id: 'h4',
+    id: 'h3',
     category: 'gk',
     difficulty: 'hard',
     question: 'Which Indian state has the longest coastline along the sea?',
@@ -404,33 +254,7 @@ const QUESTIONS = [
     funFactHi: 'गुजरात की समुद्री तटरेखा अरब सागर के किनारे 1,600 किमी से ज़्यादा लंबी है!',
   },
   {
-    id: 'h5',
-    category: 'math',
-    difficulty: 'hard',
-    question: 'What is the sum of all interior angles inside any triangle?',
-    questionHi: 'किसी भी त्रिभुज (Triangle) के तीनों आंतरिक कोणों का योग कितना होता है?',
-    questionHinglish: 'Kisi bhi triangle ke teeno konon ka yog kitna hota hai?',
-    options: ['90°', '180°', '270°', '360°'],
-    optionsHi: ['90°', '180°', '270°', '360°'],
-    correctIndex: 1,
-    funFact: 'No matter how stretched or thin a triangle is, its 3 angles always add up to 180°.',
-    funFactHi: 'त्रिभुज किसी भी आकार का हो, उसके तीनों कोणों का जोड़ हमेशा 180° होता है।',
-  },
-  {
-    id: 'h6',
-    category: 'space',
-    difficulty: 'hard',
-    question: 'Roughly how long does sunlight take to reach Earth from the Sun?',
-    questionHi: 'सूर्य का प्रकाश पृथ्वी तक पहुँचने में लगभग कितना समय लेता है?',
-    questionHinglish: 'Surya ka prakash prithvi tak pahunchne mein lagbhag kitna samay leta hai?',
-    options: ['8 seconds', '8 minutes 20 seconds', '1 hour', '24 hours'],
-    optionsHi: ['8 सेकंड', '8 मिनट 20 सेकंड', '1 घंटा', '24 घंटे'],
-    correctIndex: 1,
-    funFact: 'Light travels at nearly 3,00,000 km per second across 15 crore km of space!',
-    funFactHi: 'प्रकाश लगभग 3 लाख किमी प्रति सेकंड की गति से 15 करोड़ किमी की दूरी तय करता है!',
-  },
-  {
-    id: 'h7',
+    id: 'h4',
     category: 'gk',
     difficulty: 'hard',
     question: 'Who was the first woman Prime Minister of India?',
@@ -443,47 +267,6 @@ const QUESTIONS = [
     funFactHi: 'इंदिरा गांधी जनवरी 1966 में भारत की पहली महिला प्रधानमंत्री बनी थीं।',
   },
   {
-    id: 'h8',
-    category: 'math',
-    difficulty: 'hard',
-    question: 'What is the square root of 225?',
-    questionHi: '225 का वर्गमूल (Square Root) क्या होता है?',
-    questionHinglish: '225 ka square root kya hota hai?',
-    options: ['13', '14', '15', '16'],
-    optionsHi: ['13', '14', '15', '16'],
-    correctIndex: 2,
-    funFact: '15 × 15 = 225! Trick: for numbers ending in 5, multiply 1×2=2 and append 25.',
-    funFactHi: '15 × 15 = 225! आसान ट्रिक: 1×2=2 लिखकर पीछे 25 लगा दें!',
-  },
-  {
-    id: 'h9',
-    category: 'space',
-    difficulty: 'hard',
-    question: 'Which metal is liquid at normal room temperature?',
-    questionHi: 'सामान्य कमरे के तापमान पर कौन सी धातु तरल (Liquid) अवस्था में रहती है?',
-    questionHinglish: 'Saamanya kamre ke taapmaan par kaun si dhaatu liquid avastha mein rehti hai?',
-    options: ['Sodium', 'Mercury', 'Aluminium', 'Zinc'],
-    optionsHi: ['सोडियम', 'पारा (Mercury)', 'एल्युमीनियम', 'जस्ता'],
-    correctIndex: 1,
-    funFact: 'Mercury is used in traditional thermometers because it expands evenly with heat.',
-    funFactHi: 'पारा गर्मी पाकर एक समान फैलता है, इसलिए इसका उपयोग थर्मामीटर में होता था।',
-  },
-  {
-    id: 'h10',
-    category: 'gk',
-    difficulty: 'hard',
-    question: 'In which year did India’s Constitution come into effect (first Republic Day)?',
-    questionHi: 'भारत का संविधान किस वर्ष लागू हुआ था (पहला गणतंत्र दिवस)?',
-    questionHinglish: 'Bharat ka samvidhan kis varsh laagu hua tha?',
-    options: ['1947', '1948', '1950', '1952'],
-    optionsHi: ['1947', '1948', '1950', '1952'],
-    correctIndex: 2,
-    funFact: 'India adopted its Constitution on 26 January 1950!',
-    funFactHi: '26 जनवरी 1950 को भारत का संविधान लागू हुआ था!',
-  },
-
-  // ======================== EXPERT (Levels 15-16: ₹3.5 Cr & ₹7 Cr) ========================
-  {
     id: 'x1',
     category: 'space',
     difficulty: 'expert',
@@ -493,8 +276,8 @@ const QUESTIONS = [
     options: ['Pioneer 10', 'Voyager 1', 'Cassini', 'New Horizons'],
     optionsHi: ['पायनियर 10', 'वॉयेजर 1', 'कैसिनी', 'न्यू होराइजन्स'],
     correctIndex: 1,
-    funFact: 'Launched in 1977, Voyager 1 carries the Golden Record with greetings in 55 languages including Hindi!',
-    funFactHi: '1977 में लॉन्च हुए वॉयेजर-1 में गोल्डन रिकॉर्ड है, जिसमें हिंदी समेत 55 भाषाओं में संदेश हैं!',
+    funFact: 'Voyager 1 carries the Golden Record with greetings in 55 languages including Hindi!',
+    funFactHi: 'वॉयेजर-1 में गोल्डन रिकॉर्ड है, जिसमें हिंदी समेत 55 भाषाओं में संदेश हैं!',
   },
   {
     id: 'x2',
@@ -514,7 +297,7 @@ const QUESTIONS = [
     category: 'gk',
     difficulty: 'expert',
     question: 'Which is the only floating National Park in the world, located in Manipur, India?',
-    questionHi: 'मणिपुर (भारत) में स्थित दुनिया का एकमात्र तैरता हुआ राष्ट्रीय उद्यान (Floating National Park) कौन सा है?',
+    questionHi: 'मणिपुर (भारत) में स्थित दुनिया का एकमात्र तैरता हुआ राष्ट्रीय उद्यान कौन सा है?',
     questionHinglish: 'Manipur mein sthit duniya ka ekmatra tairta hua national park kaun sa hai?',
     options: ['Kaziranga', 'Keibul Lamjao', 'Sundarbans', 'Nanda Devi'],
     optionsHi: ['काज़ीरंगा', 'केइबुल लामजाओ', 'सुंदरवन', 'नंदा देवी'],
@@ -524,45 +307,6 @@ const QUESTIONS = [
   },
   {
     id: 'x4',
-    category: 'math',
-    difficulty: 'expert',
-    question: 'What is the value of 2¹⁰ (2 raised to the power of 10)?',
-    questionHi: '2 की घात 10 (2¹⁰) का मान कितना होता है?',
-    questionHinglish: 'Do ki ghaat das yaani 2 power 10 ka maan kitna hota hai?',
-    options: ['512', '1000', '1024', '2048'],
-    optionsHi: ['512', '1000', '1024', '2048'],
-    correctIndex: 2,
-    funFact: '1 Kilobyte in binary computing equals 1,024 bytes because 2¹⁰ = 1,024!',
-    funFactHi: 'कंप्यूटर की बाइनरी भाषा में 2¹⁰ = 1,024 होता है!',
-  },
-  {
-    id: 'x5',
-    category: 'space',
-    difficulty: 'expert',
-    question: 'Which planet in our Solar System spins clockwise (opposite to most other planets)?',
-    questionHi: 'सौर मंडल का कौन सा ग्रह अन्य अधिकांश ग्रहों के विपरीत (दक्षिणावर्त) घूमता है?',
-    questionHinglish: 'Saur mandal ka kaun sa grah baaki grahon ke vipreet ghoomta hai?',
-    options: ['Saturn', 'Venus', 'Neptune', 'Mercury'],
-    optionsHi: ['शनि', 'शुक्र', 'नेपच्यून', 'बुध'],
-    correctIndex: 1,
-    funFact: 'On Venus, the Sun rises in the west and sets in the east!',
-    funFactHi: 'शुक्र ग्रह पर सूर्य पश्चिम में उगता है और पूर्व में डूबता है!',
-  },
-  {
-    id: 'x6',
-    category: 'gk',
-    difficulty: 'expert',
-    question: 'Who was the Chairman of the Drafting Committee of the Indian Constitution?',
-    questionHi: 'भारतीय संविधान की प्रारूप समिति (Drafting Committee) के अध्यक्ष कौन थे?',
-    questionHinglish: 'Bharatiya samvidhan ki Drafting Committee ke adhyaksh kaun the?',
-    options: ['Dr. Rajendra Prasad', 'Dr. B.R. Ambedkar', 'Sardar Patel', 'Jawaharlal Nehru'],
-    optionsHi: ['डॉ. राजेंद्र प्रसाद', 'डॉ. भीमराव अंबेडकर', 'सरदार पटेल', 'जवाहरलाल नेहरू'],
-    correctIndex: 1,
-    funFact: 'Dr. B.R. Ambedkar led the committee that crafted the world’s longest written constitution.',
-    funFactHi: 'डॉ. अंबेडकर की अध्यक्षता में दुनिया का सबसे बड़ा लिखित संविधान तैयार हुआ।',
-  },
-  {
-    id: 'x7',
     category: 'animals',
     difficulty: 'expert',
     question: 'Which chemical element gives human blood its bright red color by binding oxygen?',
@@ -574,63 +318,63 @@ const QUESTIONS = [
     funFact: 'Hemoglobin contains iron atoms that carry oxygen from your lungs to every cell!',
     funFactHi: 'हीमोग्लोबिन में मौजूद आयरन फेफड़ों से शरीर की हर कोशिका तक ऑक्सीजन पहुँचाता है!',
   },
-  {
-    id: 'x8',
-    category: 'math',
-    difficulty: 'expert',
-    question: 'In a leap year, what is the probability of getting 53 Sundays?',
-    questionHi: 'एक लीप वर्ष (Leap Year) में 53 रविवार आने की संभावना (Probability) क्या होती है?',
-    questionHinglish: 'Ek leap year mein 53 ravivaar aane ki probability kya hoti hai?',
-    options: ['1/7', '2/7', '3/7', '5/7'],
-    optionsHi: ['1/7', '2/7', '3/7', '5/7'],
-    correctIndex: 1,
-    funFact: '366 days = 52 full weeks + 2 extra days; 2 out of 7 pairs include Sunday!',
-    funFactHi: '366 दिनों में 52 सप्ताह और 2 अतिरिक्त दिन होते हैं, इसलिए संभावना 2/7 होती है!',
-  },
 ];
 
-function shuffleArray(arr) {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
+// Combine Curated + Fact Matrix + Procedural Math into 5,500+ unique bilingual questions
+const QUESTIONS = [
+  ...CURATED_QUESTIONS,
+  ...buildFactQuestions(),
+  ...buildMathQuestions(),
+];
+
+const CATEGORIES_CYCLE = ['gk', 'space', 'animals', 'math'];
+const recentQuestionIds = [];
+const MAX_RECENT_MEMORY = 2500;
+
+function rememberQuestionId(id) {
+  recentQuestionIds.push(id);
+  if (recentQuestionIds.length > MAX_RECENT_MEMORY) {
+    recentQuestionIds.shift();
   }
-  return copy;
+}
+
+function pickRandomItem(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
 }
 
 /**
  * Selects progressive-difficulty questions aligned to the KBC prize ladder
- * (Easy -> Medium -> Hard -> Expert for ₹7 Crore).
+ * (Easy -> Medium -> Hard -> Expert for ₹7 Crore), balancing categories and
+ * avoiding recently asked questions across games.
  */
 function selectQuestions({ category = 'all', difficulty = 'progressive', count = 16 } = {}) {
   const ladder = getLadderForRounds(count);
-  const usedIds = new Set();
+  const usedInMatch = new Set();
+  const recentSet = new Set(recentQuestionIds);
 
-  return ladder.map((step) => {
+  return ladder.map((step, idx) => {
     const targetDifficulty =
       difficulty === 'progressive' || difficulty === 'mixed' ? step.difficulty : difficulty;
+    const preferredCat = category === 'all' ? CATEGORIES_CYCLE[idx % CATEGORIES_CYCLE.length] : category;
 
-    let candidates = QUESTIONS.filter(
-      (q) =>
-        !usedIds.has(q.id) &&
-        q.difficulty === targetDifficulty &&
-        (category === 'all' || q.category === category)
-    );
-
-    if (candidates.length === 0) {
-      candidates = QUESTIONS.filter(
-        (q) => !usedIds.has(q.id) && q.difficulty === targetDifficulty
+    const findPool = (catFilter, diffFilter, skipRecent) =>
+      QUESTIONS.filter(
+        (q) =>
+          !usedInMatch.has(q.id) &&
+          (!skipRecent || !recentSet.has(q.id)) &&
+          (!diffFilter || q.difficulty === diffFilter) &&
+          (!catFilter || q.category === catFilter)
       );
-    }
-    if (candidates.length === 0) {
-      candidates = QUESTIONS.filter((q) => !usedIds.has(q.id));
-    }
-    if (candidates.length === 0) {
-      candidates = QUESTIONS;
-    }
 
-    const chosen = shuffleArray(candidates)[0];
-    usedIds.add(chosen.id);
+    let pool = findPool(preferredCat, targetDifficulty, true);
+    if (pool.length === 0) pool = findPool(category === 'all' ? null : category, targetDifficulty, true);
+    if (pool.length === 0) pool = findPool(preferredCat, targetDifficulty, false);
+    if (pool.length === 0) pool = findPool(null, targetDifficulty, true);
+    if (pool.length === 0) pool = findPool(null, null, false);
+
+    const chosen = pickRandomItem(pool);
+    usedInMatch.add(chosen.id);
+    rememberQuestionId(chosen.id);
 
     return {
       ...chosen,
@@ -645,4 +389,5 @@ function selectQuestions({ category = 'all', difficulty = 'progressive', count =
 module.exports = {
   QUESTIONS,
   selectQuestions,
+  recentQuestionIds,
 };

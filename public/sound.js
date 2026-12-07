@@ -1,9 +1,9 @@
 /**
  * KBC Audio Engine:
  * - Synthesizes studio suspense music, 15s clock ticks, drumroll, lock chime, and fanfare.
- * - Uses our free /api/tts endpoint (real Hindi & Indian-English MP3 speech) shaped with
- *   Web Audio detune (-250 cents) for a deep, unhurried baritone KBC host voice,
- *   with automatic fallback to browser speechSynthesis if offline.
+ * - Uses our free /api/tts endpoint (real Hindi & Indian-English MP3 speech) processed
+ *   through Hann-windowed OLA time-compression + playbackRate pitch-down so the voice
+ *   is BOTH brisk/fast (1.22x) AND deep male baritone (-4.2 semitones).
  */
 class SoundFX {
   constructor() {
@@ -189,6 +189,7 @@ class SoundFX {
 
   prizeToSpeech(amount, label) {
     const num = Number(amount) || 0;
+    if (num <= 0) return 'शून्य रुपये';
     if (num >= 10000000) {
       const cr = num / 10000000;
       const clean = Number.isInteger(cr) ? String(cr) : cr.toFixed(1).replace(/\.0$/, '');
@@ -205,7 +206,7 @@ class SoundFX {
     if (label) {
       return String(label).replace('₹', '') + ' रुपये';
     }
-    return 'अगले पड़ाव';
+    return 'शून्य रुपये';
   }
 
   getVoiceList() {
@@ -266,6 +267,60 @@ class SoundFX {
     }
   }
 
+  /**
+   * Time-compresses an AudioBuffer using Hann-windowed OLA so we can drop pitch via
+   * playbackRate (creating a deep male voice) while keeping speech brisk & fast!
+   */
+  timeStretchBuffer(ctx, inputBuf, compressRatio) {
+    if (!inputBuf || Math.abs(compressRatio - 1) < 0.04 || inputBuf.length < 2400) {
+      return inputBuf;
+    }
+    const sr = inputBuf.sampleRate;
+    const frameSize = Math.round(0.042 * sr); // ~42ms frames
+    const hopOut = Math.max(64, Math.round(frameSize / 4));
+    const hopIn = Math.max(64, Math.round(hopOut * compressRatio));
+    const inLen = inputBuf.length;
+
+    if (inLen <= frameSize + hopIn) return inputBuf;
+
+    const numFrames = Math.floor((inLen - frameSize) / hopIn) + 1;
+    const outLen = (numFrames - 1) * hopOut + frameSize;
+    const outBuf = ctx.createBuffer(inputBuf.numberOfChannels, outLen, sr);
+
+    const win = new Float32Array(frameSize);
+    for (let i = 0; i < frameSize; i++) {
+      win[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (frameSize - 1)));
+    }
+
+    const norm = new Float32Array(outLen);
+    for (let f = 0; f < numFrames; f++) {
+      const outStart = f * hopOut;
+      for (let i = 0; i < frameSize; i++) {
+        norm[outStart + i] += win[i];
+      }
+    }
+
+    for (let ch = 0; ch < inputBuf.numberOfChannels; ch++) {
+      const inData = inputBuf.getChannelData(ch);
+      const outData = outBuf.getChannelData(ch);
+
+      for (let f = 0; f < numFrames; f++) {
+        const inStart = f * hopIn;
+        const outStart = f * hopOut;
+        for (let i = 0; i < frameSize; i++) {
+          outData[outStart + i] += inData[inStart + i] * win[i];
+        }
+      }
+      for (let k = 0; k < outLen; k++) {
+        if (norm[k] > 0.001) {
+          outData[k] /= norm[k];
+        }
+      }
+    }
+
+    return outBuf;
+  }
+
   async fetchTtsAudioBuffer(text, lang, signal) {
     const cacheKey = `${lang}|${text}`;
     const ctx = this.ensureCtx();
@@ -289,9 +344,10 @@ class SoundFX {
   }
 
   /**
-   * Plays an AudioBuffer through Web Audio with baritone pitch shaping (`detune` in cents).
+   * Plays an AudioBuffer at brisk speed (`speed`, default 1.22x) with independent
+   * deep male pitch (`semitones`, default -4.2) + warm low-shelf baritone boost.
    */
-  playDecodedBuffer(audioBuffer, { detuneCents = -240, playbackRate = 0.95 } = {}, seqId) {
+  playDecodedBuffer(audioBuffer, { semitones = -4.2, speed = 1.22 } = {}, seqId) {
     return new Promise((resolve) => {
       if (seqId !== this.sequenceId || this.muted || !this.voiceEnabled) {
         resolve();
@@ -304,16 +360,25 @@ class SoundFX {
       }
 
       try {
+        const pitchRate = Math.pow(2, semitones / 12); // e.g. -4.2 semitones -> ~0.785x pitch
+        const compressRatio = speed / pitchRate; // ~1.55x compress so final speed = 1.22x!
+        const processedBuf = this.timeStretchBuffer(ctx, audioBuffer, compressRatio);
+
         const source = ctx.createBufferSource();
-        source.buffer = audioBuffer;
-        source.playbackRate.value = playbackRate;
-        if (typeof source.detune !== 'undefined') {
-          source.detune.value = detuneCents;
-        }
+        source.buffer = processedBuf;
+        source.playbackRate.value = pitchRate;
+
+        // Subtle warm studio baritone shelf
+        const lowShelf = ctx.createBiquadFilter();
+        lowShelf.type = 'lowshelf';
+        lowShelf.frequency.value = 180;
+        lowShelf.gain.value = 4.5;
 
         const gain = ctx.createGain();
-        gain.gain.value = 1.18;
-        source.connect(gain);
+        gain.gain.value = 1.2;
+
+        source.connect(lowShelf);
+        lowShelf.connect(gain);
         gain.connect(ctx.destination);
 
         this._activeSource = source;
@@ -344,7 +409,7 @@ class SoundFX {
       const targetLang = item.lang || 'en-IN';
       const { voice, isHindi } = this.pickHeavyVoice(targetLang);
       if (this.getVoiceList().length === 0 && !voice) {
-        setTimeout(resolve, 400);
+        setTimeout(resolve, 350);
         return;
       }
 
@@ -365,7 +430,7 @@ class SoundFX {
         clearTimeout(guardTid);
         resolve();
       };
-      const guardTid = setTimeout(done, 7500);
+      const guardTid = setTimeout(done, 6500);
 
       try {
         if (window.speechSynthesis.paused) window.speechSynthesis.resume();
@@ -376,8 +441,8 @@ class SoundFX {
         } else {
           utter.lang = isHindi ? 'hi-IN' : 'en-IN';
         }
-        utter.rate = item.rate ?? 0.85;
-        utter.pitch = item.pitch ?? 0.65;
+        utter.rate = item.rate ?? 1.05;
+        utter.pitch = item.pitch ?? 0.62;
         utter.volume = 1.0;
         this._activeUtterances.push(utter);
         utter.onend = done;
@@ -389,7 +454,7 @@ class SoundFX {
     });
   }
 
-  async speak(text, { lang = 'hi-IN', detuneCents = -240, playbackRate = 0.95, hinglishText } = {}) {
+  async speak(text, { lang = 'hi-IN', semitones = -4.2, speed = 1.22, hinglishText } = {}) {
     if (this.muted || !this.voiceEnabled || !text) return;
     const mySeqId = ++this.sequenceId;
     this.stopCurrentAudio();
@@ -400,21 +465,17 @@ class SoundFX {
     try {
       const buf = await this.fetchTtsAudioBuffer(text, lang, controller.signal);
       if (mySeqId !== this.sequenceId) return;
-      await this.playDecodedBuffer(buf, { detuneCents, playbackRate }, mySeqId);
+      await this.playDecodedBuffer(buf, { semitones, speed }, mySeqId);
     } catch {
       if (mySeqId !== this.sequenceId) return;
       await this.playBrowserSpeechFallback({ text, hinglishText, lang }, mySeqId);
     }
   }
 
-  /**
-   * Speaks utterances sequentially using real /api/tts MP3 audio (falling back to
-   * browser speechSynthesis if offline), then pauses `pauseAfterMs` before calling `onDone`.
-   */
   async speakSequence(
     items,
     onDone,
-    { pauseAfterMs = 2000, mutedWaitMs = 1500, safetyMs = 26000 } = {}
+    { pauseAfterMs = 2000, mutedWaitMs = 1500, safetyMs = 24000 } = {}
   ) {
     const mySeqId = ++this.sequenceId;
     this.stopCurrentAudio();
@@ -443,7 +504,6 @@ class SoundFX {
     const controller = new AbortController();
     this._activeAbort = controller;
 
-    // Pre-fetch all clips in parallel so English -> Hindi transitions smoothly with zero lag
     const prefetchPromises = items.map((item) =>
       this.fetchTtsAudioBuffer(item.text, item.lang || 'hi-IN', controller.signal).catch(() => null)
     );
@@ -458,8 +518,8 @@ class SoundFX {
         await this.playDecodedBuffer(
           decodedBuf,
           {
-            detuneCents: item.detuneCents ?? -240,
-            playbackRate: item.playbackRate ?? 0.95,
+            semitones: item.semitones ?? -4.2,
+            speed: item.speed ?? 1.22,
           },
           mySeqId
         );
@@ -468,7 +528,7 @@ class SoundFX {
       }
 
       if (i < items.length - 1 && !finished && mySeqId === this.sequenceId) {
-        await new Promise((r) => setTimeout(r, 350));
+        await new Promise((r) => setTimeout(r, 250));
       }
     }
 
