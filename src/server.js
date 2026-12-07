@@ -300,7 +300,9 @@ function createAppServer({ port = Number(process.env.PORT) || 3000, timingOverri
 }
 
 if (require.main === module) {
-  const instance = createAppServer();
+  const portArgIdx = process.argv.indexOf('--port');
+  const cliPort = portArgIdx !== -1 ? Number(process.argv[portArgIdx + 1]) : undefined;
+  const instance = createAppServer(cliPort ? { port: cliPort } : {});
   instance.server.listen(instance.port, '0.0.0.0', () => {
     const addr = instance.server.address();
     const actualPort = typeof addr === 'object' && addr ? addr.port : instance.port;

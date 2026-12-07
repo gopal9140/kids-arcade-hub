@@ -1,8 +1,8 @@
 /**
  * KBC-inspired Web Audio sound engine + Deep Baritone Host Voice (English + Hindi).
- * Ensures Chrome/Edge never garbage-collects active utterances, supports Hinglish
- * fallback when no hi-IN OS voice pack is installed, and guarantees a clean pause
- * after speech finishes before moving to the next phase.
+ * Avoids Chrome's cancel()+speak() stall bug by deferring speak() after cancel(),
+ * polling speechSynthesis.speaking as an onend backup, and auto-falling back to
+ * Hinglish when no hi-IN OS voice pack is installed.
  */
 class SoundFX {
   constructor() {
@@ -244,53 +244,63 @@ class SoundFX {
     if (this.muted || !this.voiceEnabled) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
-    try {
-      if (!queue) {
-        this.sequenceId += 1;
-        this._activeUtterances = [];
+    const mySeqId = queue ? this.sequenceId : ++this.sequenceId;
+    if (!queue) {
+      this._activeUtterances = [];
+      try {
         window.speechSynthesis.cancel();
+      } catch {
+        // Ignore
       }
-      const utter = new SpeechSynthesisUtterance(text);
-      const { voice } = this.pickHeavyVoice(lang);
-      if (voice) {
-        utter.voice = voice;
-        utter.lang = voice.lang;
-      } else {
-        utter.lang = lang;
-      }
-      utter.rate = rate;
-      utter.pitch = pitch;
-      utter.volume = 1.0;
-
-      this._activeUtterances.push(utter);
-      utter.onend = () => {
-        this._activeUtterances = this._activeUtterances.filter((u) => u !== utter);
-      };
-      window.speechSynthesis.speak(utter);
-    } catch {
-      // Ignore speech errors
     }
+
+    setTimeout(() => {
+      if (mySeqId !== this.sequenceId || this.muted || !this.voiceEnabled) return;
+      try {
+        if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+        const utter = new SpeechSynthesisUtterance(text);
+        const { voice } = this.pickHeavyVoice(lang);
+        if (voice) {
+          utter.voice = voice;
+          utter.lang = voice.lang;
+        } else {
+          utter.lang = lang;
+        }
+        utter.rate = rate;
+        utter.pitch = pitch;
+        utter.volume = 1.0;
+
+        this._activeUtterances.push(utter);
+        utter.onend = () => {
+          this._activeUtterances = this._activeUtterances.filter((u) => u !== utter);
+        };
+        window.speechSynthesis.speak(utter);
+      } catch {
+        // Ignore
+      }
+    }, queue ? 0 : 70);
   }
 
   /**
-   * Speaks utterances sequentially at a calm, unhurried pace, then pauses `pauseAfterMs`
-   * before invoking `onDone`. Automatically uses `hinglishText` when no `hi-IN` voice is installed.
+   * Speaks utterances sequentially at a calm pace, then pauses `pauseAfterMs` before calling `onDone`.
+   * Handles browsers with zero TTS voices (like headless Chromium) gracefully without hanging.
    */
   speakSequence(
     items,
     onDone,
-    { pauseAfterMs = 2000, mutedWaitMs = 2200, safetyMs = 24000 } = {}
+    { pauseAfterMs = 2000, mutedWaitMs = 1500, safetyMs = 20000 } = {}
   ) {
     const mySeqId = ++this.sequenceId;
 
-    if (
-      this.muted ||
-      !this.voiceEnabled ||
-      typeof window === 'undefined' ||
-      !('speechSynthesis' in window) ||
-      !items ||
-      items.length === 0
-    ) {
+    const voices = this.getVoiceList();
+    const canSpeak =
+      !this.muted &&
+      this.voiceEnabled &&
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      typeof window.SpeechSynthesisUtterance === 'function';
+
+    if (!canSpeak || !items || items.length === 0) {
       setTimeout(() => {
         if (mySeqId === this.sequenceId && typeof onDone === 'function') onDone();
       }, mutedWaitMs);
@@ -307,12 +317,16 @@ class SoundFX {
     let idx = 0;
     let finished = false;
     let pauseTid = null;
+    let utterGuardTid = null;
+    let utterPollTid = null;
 
     const completeNow = () => {
       if (finished) return;
       finished = true;
       clearTimeout(safetyTid);
       clearTimeout(pauseTid);
+      clearTimeout(utterGuardTid);
+      clearInterval(utterPollTid);
       if (mySeqId === this.sequenceId && typeof onDone === 'function') {
         onDone();
       }
@@ -326,11 +340,15 @@ class SoundFX {
     const safetyTid = setTimeout(completeNow, safetyMs);
 
     const speakNext = () => {
+      clearTimeout(utterGuardTid);
+      clearInterval(utterPollTid);
       if (finished || mySeqId !== this.sequenceId) return;
+
       if (idx >= items.length) {
         schedulePauseAndDone();
         return;
       }
+
       const item = items[idx++];
       if (!item) {
         speakNext();
@@ -340,7 +358,12 @@ class SoundFX {
       const targetLang = item.lang || 'en-IN';
       const { voice, isHindi } = this.pickHeavyVoice(targetLang);
 
-      // Crucial fix: if target is Hindi but OS lacks a Hindi voice, speak Hinglish so it isn't skipped!
+      // If no OS voice exists at all (e.g. headless browser), wait briefly and advance
+      if (voices.length === 0 && !voice) {
+        setTimeout(() => speakNext(), 400);
+        return;
+      }
+
       const spokenText =
         targetLang.toLowerCase().startsWith('hi') && !isHindi && item.hinglishText
           ? item.hinglishText
@@ -352,6 +375,7 @@ class SoundFX {
       }
 
       try {
+        if (window.speechSynthesis.paused) window.speechSynthesis.resume();
         const utter = new SpeechSynthesisUtterance(spokenText);
         if (voice) {
           utter.voice = voice;
@@ -363,16 +387,36 @@ class SoundFX {
         utter.pitch = item.pitch ?? 0.65;
         utter.volume = 1.0;
 
-        this._activeUtterances.push(utter);
-        utter.onend = () => {
+        let settled = false;
+        const advance = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(utterGuardTid);
+          clearInterval(utterPollTid);
           this._activeUtterances = this._activeUtterances.filter((u) => u !== utter);
-          // Slight natural breath between English and Hindi sentences
           setTimeout(speakNext, 350);
         };
-        utter.onerror = () => {
-          this._activeUtterances = this._activeUtterances.filter((u) => u !== utter);
-          speakNext();
-        };
+
+        this._activeUtterances.push(utter);
+        utter.onend = advance;
+        utter.onerror = advance;
+
+        // Per-utterance watchdog + Chrome poll fallback if onend fails to fire
+        const wordCount = spokenText.split(/\s+/).length;
+        const estMs = Math.max(3500, Math.min(10000, wordCount * 550));
+        utterGuardTid = setTimeout(advance, estMs);
+
+        let startedSpeaking = false;
+        const spokenAt = Date.now();
+        utterPollTid = setInterval(() => {
+          if (window.speechSynthesis.speaking) {
+            startedSpeaking = true;
+          } else if (startedSpeaking || Date.now() - spokenAt > 1800) {
+            if (!window.speechSynthesis.pending) {
+              advance();
+            }
+          }
+        }, 250);
 
         window.speechSynthesis.speak(utter);
       } catch {
@@ -380,7 +424,12 @@ class SoundFX {
       }
     };
 
-    speakNext();
+    // Defer 80ms after cancel() so Chrome/Edge never silently drops the utterance
+    setTimeout(() => {
+      if (mySeqId === this.sequenceId && !finished) {
+        speakNext();
+      }
+    }, 80);
   }
 
   stopVoice() {

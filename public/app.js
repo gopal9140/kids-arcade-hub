@@ -68,6 +68,7 @@ const els = {
   kbcLadderList: document.getElementById('kbcLadderList'),
   kbcVoiceWave: document.getElementById('kbcVoiceWave'),
   kbcHostStatus: document.getElementById('kbcHostStatus'),
+  kbcStartClockNowBtn: document.getElementById('kbcStartClockNowBtn'),
   kbcReadyPanel: document.getElementById('kbcReadyPanel'),
   kbcReadyPrize: document.getElementById('kbcReadyPrize'),
   kbcReadyTitle: document.getElementById('kbcReadyTitle'),
@@ -569,6 +570,7 @@ function connectSocket() {
     els.kbcReadyPanel.classList.remove('hidden');
     els.kbcQuestionPanel.classList.add('hidden');
     els.kbcResultPanel.classList.add('hidden');
+    els.kbcStartClockNowBtn.classList.add('hidden');
 
     setHostSpeaking(true);
     window.soundFX.playQuestionIntro();
@@ -617,8 +619,9 @@ function connectSocket() {
     els.kbcResultPanel.classList.add('hidden');
     els.kbcQuestionPanel.classList.remove('hidden');
     els.kbcLockStatusBanner.classList.add('hidden');
+    els.kbcStartClockNowBtn.classList.toggle('hidden', !isHost());
     els.kbcHostStatus.textContent =
-      'Host sawaal padh rahe hain (English & Hindi)... Clock will start 2 seconds after reading!';
+      '🎙️ Host sawaal padh rahe hain (English & Hindi)... Buttons unlock when 15s timer starts!';
 
     if (lang === 'hi') {
       els.kbcQuestionText.textContent = data.questionHi;
@@ -724,7 +727,8 @@ function connectSocket() {
   socket.on('kbc:clock_start', (data) => {
     state.clockRunning = true;
     setHostSpeaking(false);
-    els.kbcHostStatus.textContent = '⏱️ Samay shuru hota hai ab! Lock your answer!';
+    els.kbcStartClockNowBtn.classList.add('hidden');
+    els.kbcHostStatus.textContent = '⏱️ Samay shuru hota hai ab! Click your answer now!';
     els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
       btn.disabled = false;
     });
@@ -749,6 +753,7 @@ function connectSocket() {
 
     els.kbcQuestionPanel.classList.remove('hidden');
     els.kbcResultPanel.classList.remove('hidden');
+    els.kbcStartClockNowBtn.classList.add('hidden');
     els.kbcHostStatus.textContent =
       'Samay samapt! Computer mahashay, batayein iska sahi jawaab kya hai?';
     els.kbcResultEmoji.textContent = '🖥️';
@@ -993,6 +998,7 @@ function bindEvents() {
       },
       (res) => {
         if (res?.ok) {
+          if (res.playerId) state.playerId = res.playerId;
           state.room = res.room;
           renderLobby();
           showScreen('lobby');
@@ -1013,6 +1019,7 @@ function bindEvents() {
       },
       (res) => {
         if (res?.ok) {
+          if (res.playerId) state.playerId = res.playerId;
           state.room = res.room;
           renderLobby();
           showScreen('lobby');
@@ -1040,6 +1047,7 @@ function bindEvents() {
           showToast(res?.error || 'Could not join room.', true);
           return;
         }
+        if (res.playerId) state.playerId = res.playerId;
         state.room = res.room;
         renderLobby();
         showScreen('lobby');
@@ -1096,6 +1104,13 @@ function bindEvents() {
 
   els.kbcNextBtn.addEventListener('click', () => {
     state.socket.emit('kbc:next');
+  });
+
+  els.kbcStartClockNowBtn.addEventListener('click', () => {
+    window.soundFX.stopVoice();
+    setHostSpeaking(false);
+    els.kbcStartClockNowBtn.classList.add('hidden');
+    state.socket.emit('kbc:start_clock', {});
   });
 
   els.playAgainBtn.addEventListener('click', () => {

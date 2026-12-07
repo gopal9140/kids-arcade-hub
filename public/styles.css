@@ -1069,6 +1069,8 @@ select:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
+  white-space: nowrap;
   padding: 4px 10px;
   border-radius: 8px;
   font-size: 0.82rem;
@@ -1189,7 +1191,8 @@ select:focus {
   }
   .kbc-ladder-list {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 5px;
   }
 }
 
