@@ -10,17 +10,18 @@ const GAMES = {
     icon: '🏆',
     color: '#ff9f1c',
     description:
-      'Random kid-friendly questions! Whoever clicks the right answer first wins the point.',
+      'Bilingual Hindi + English KBC! 15s timer, ₹1,000 to ₹7 Crore prize ladder with progressive difficulty.',
     minPlayers: 1,
     maxPlayers: 6,
     supportsSinglePlayer: true,
     supportsBots: true,
     implemented: true,
     defaultSettings: {
-      difficulty: 'mixed', // 'easy' | 'medium' | 'mixed'
+      difficulty: 'progressive', // 'progressive' | 'easy' | 'medium' | 'hard'
       category: 'all', // 'all' | 'animals' | 'space' | 'math' | 'gk'
-      rounds: 10,
-      secondsPerQuestion: 40,
+      language: 'both', // 'both' | 'hi' | 'en'
+      rounds: 16,
+      secondsPerQuestion: 15,
     },
   },
   chor_sipahi: {

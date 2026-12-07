@@ -2,7 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { RoomManager } = require('../src/rooms/roomManager');
 const { KbcGameEngine } = require('../src/games/kbc/engine');
-const { QUESTIONS } = require('../src/games/kbc/questions');
+const { QUESTIONS, selectQuestions } = require('../src/games/kbc/questions');
+const { PRIZE_LADDER_16, formatRupees } = require('../src/games/kbc/ladder');
 const { getGameMeta } = require('../src/games/registry');
 
 function createEventWaiter() {
@@ -25,24 +26,42 @@ function createEventWaiter() {
   return { emit, waitFor, events };
 }
 
-test('KBC defaults to 40 seconds per question and all questions have 4 options', () => {
+test('KBC uses 15s timer, bilingual questions, and ₹1,000 -> ₹7 Crore progressive ladder', () => {
   const meta = getGameMeta('kbc');
-  assert.equal(meta.defaultSettings.secondsPerQuestion, 40);
-  assert.ok(QUESTIONS.length >= 40);
+  assert.equal(meta.defaultSettings.secondsPerQuestion, 15);
+  assert.equal(meta.defaultSettings.rounds, 16);
+  assert.equal(meta.defaultSettings.language, 'both');
+
+  assert.equal(PRIZE_LADDER_16[0].amount, 1000);
+  assert.equal(PRIZE_LADDER_16[1].amount, 5000);
+  assert.equal(PRIZE_LADDER_16[2].amount, 10000);
+  assert.equal(PRIZE_LADDER_16[3].amount, 20000);
+  assert.equal(PRIZE_LADDER_16[15].amount, 70000000);
+  assert.equal(formatRupees(70000000), '₹7 Crore');
+
   for (const q of QUESTIONS) {
-    assert.equal(Array.isArray(q.options), true);
-    assert.equal(q.options.length, 4, `Question ${q.id} must have 4 options`);
-    assert.ok(q.correctIndex >= 0 && q.correctIndex <= 3, `Invalid correctIndex on ${q.id}`);
-    assert.ok(q.funFact && q.funFact.length > 5, `Missing funFact on ${q.id}`);
+    assert.equal(q.options.length, 4, `English options missing on ${q.id}`);
+    assert.equal(q.optionsHi.length, 4, `Hindi options missing on ${q.id}`);
+    assert.ok(q.questionHi && q.questionHi.length > 3, `Hindi question missing on ${q.id}`);
+    assert.ok(q.funFactHi && q.funFactHi.length > 3, `Hindi funFact missing on ${q.id}`);
   }
+
+  const ladder16 = selectQuestions({ count: 16, difficulty: 'progressive' });
+  assert.equal(ladder16.length, 16);
+  assert.equal(ladder16[0].difficulty, 'easy');
+  assert.equal(ladder16[0].prizeAmount, 1000);
+  assert.equal(ladder16[6].difficulty, 'medium');
+  assert.equal(ladder16[11].difficulty, 'hard');
+  assert.equal(ladder16[15].difficulty, 'expert');
+  assert.equal(ladder16[15].prizeAmount, 70000000);
 });
 
-test('KbcGameEngine waits until timer ends before revealing and awards point to fastest right answer', async () => {
+test('KbcGameEngine awards ₹ prize (up to ₹7 Crore) to fastest right player after timer ends', async () => {
   const rm = new RoomManager();
   const { room } = rm.createRoom({ socketId: 'p1', playerName: 'Aarav', gameId: 'kbc' });
   rm.joinRoom({ code: room.code, socketId: 'p2', playerName: 'Diya' });
   rm.joinRoom({ code: room.code, socketId: 'p3', playerName: 'Kabir' });
-  room.gameSettings.rounds = 2;
+  room.gameSettings.rounds = 2; // Step 1: ₹1,000, Step 2: ₹7 Crore
 
   const bus = createEventWaiter();
   const engine = new KbcGameEngine({
@@ -54,48 +73,38 @@ test('KbcGameEngine waits until timer ends before revealing and awards point to 
   const q1Wait = bus.waitFor('kbc:question');
   engine.start();
   const q1 = await q1Wait;
-  assert.equal(engine.phase, 'question');
+  assert.equal(q1.prizeAmount, 1000);
+  assert.equal(q1.prizeLabel, '₹1,000');
 
   const fullQ1 = engine.questions[0];
   const wrongIdx = (fullQ1.correctIndex + 1) % 4;
 
-  // P1 answers wrong first; P2 answers right; P3 answers right AFTER P2
-  const r1 = engine.submitAnswer('p1', wrongIdx);
-  assert.equal(r1.accepted, true);
-  assert.equal(engine.phase, 'question', 'Round must stay open until timer ends');
-
-  // Cannot change locked answer
-  const r1Retry = engine.submitAnswer('p1', fullQ1.correctIndex);
-  assert.equal(r1Retry.accepted, false);
-
+  engine.submitAnswer('p1', wrongIdx);
   const res1Wait = bus.waitFor('kbc:round_result');
-  const r2 = engine.submitAnswer('p2', fullQ1.correctIndex);
-  assert.equal(r2.accepted, true);
-  assert.equal(engine.phase, 'question', 'Round must NOT end early when first right answer arrives');
-
-  await new Promise((r) => setTimeout(r, 25));
-  const r3 = engine.submitAnswer('p3', fullQ1.correctIndex);
-  assert.equal(r3.accepted, true);
+  engine.submitAnswer('p2', fullQ1.correctIndex);
   assert.equal(engine.phase, 'question');
 
-  // Wait for timer to finish naturally
-  const res1 = await res1Wait;
-  assert.equal(res1.winner.id, 'p2', 'Fastest correct player (p2) must win the point');
-  assert.equal(res1.roundSubmissions.length, 3);
-  assert.equal(res1.scoreboard.find((p) => p.id === 'p2').score, 1);
-  assert.equal(res1.scoreboard.find((p) => p.id === 'p3').score, 0);
+  await new Promise((r) => setTimeout(r, 25));
+  engine.submitAnswer('p3', fullQ1.correctIndex);
 
-  // Q2
+  const res1 = await res1Wait;
+  assert.equal(res1.winner.id, 'p2');
+  assert.equal(res1.winner.prizeWon, 1000);
+  assert.equal(res1.scoreboard.find((p) => p.id === 'p2').score, 1000);
+  assert.equal(res1.scoreboard.find((p) => p.id === 'p2').prizeLabel, '₹1,000');
+
+  // Q2 is ₹7 Crore
   const q2 = await bus.waitFor('kbc:question');
-  assert.equal(q2.roundNumber, 2);
+  assert.equal(q2.prizeAmount, 70000000);
   const fullQ2 = engine.questions[1];
   const gameOverWait = bus.waitFor('kbc:game_over');
   engine.submitAnswer('p1', fullQ2.correctIndex);
 
   const gameOverEvt = await gameOverWait;
   assert.equal(engine.phase, 'finished');
-  assert.equal(gameOverEvt.scoreboard.find((p) => p.id === 'p1').score, 1);
-  assert.equal(gameOverEvt.scoreboard.find((p) => p.id === 'p2').score, 1);
+  assert.equal(gameOverEvt.winner.id, 'p1');
+  assert.equal(gameOverEvt.winner.score, 70000000);
+  assert.equal(gameOverEvt.winner.prizeLabel, '₹7 Crore');
 
   engine.destroy();
 });

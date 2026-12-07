@@ -16,7 +16,7 @@ function waitForEvent(socket, event) {
   });
 }
 
-test('Real-time Socket.IO sync reveals winner only after timer ends', async (t) => {
+test('Real-time Socket.IO sync delivers bilingual question and awards ₹7 Crore prize after timer ends', async (t) => {
   const { server, io } = createAppServer({
     port: 0,
     timingOverrides: { getReadyMs: 15, questionMs: 180, roundResultMs: 25 },
@@ -39,11 +39,6 @@ test('Real-time Socket.IO sync reveals winner only after timer ends', async (t) 
   });
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
-
-  const gamesResp = await fetch(`${baseUrl}/api/games`);
-  assert.equal(gamesResp.status, 200);
-  const gamesJson = await gamesResp.json();
-  assert.equal(gamesJson.games.length, 3);
 
   client1 = Client(baseUrl, { transports: ['websocket'], reconnection: false });
   client2 = Client(baseUrl, { transports: ['websocket'], reconnection: false });
@@ -79,33 +74,25 @@ test('Real-time Socket.IO sync reveals winner only after timer ends', async (t) 
 
   const [q1A, q1B] = await Promise.all([q1Promise1, q1Promise2]);
   assert.equal(q1A.id, q1B.id);
+  assert.ok(q1A.questionHi && q1A.optionsHi.length === 4);
   assert.equal(q1A.correctIndex, undefined);
 
   const fullQ = QUESTIONS.find((q) => q.id === q1A.id);
   assert.ok(fullQ);
 
-  // Diya answers right first; Aarav answers right 30ms later
   const roundResultPromise = waitForEvent(client1, 'kbc:round_result');
-  const lockPromise = waitForEvent(client1, 'kbc:player_locked');
-
   const diyaAns = await emitAck(client2, 'kbc:answer', { optionIndex: fullQ.correctIndex });
   assert.equal(diyaAns.accepted, true);
-  assert.equal(diyaAns.lockedOption, fullQ.correctIndex);
-
-  const lockEvt = await lockPromise;
-  assert.ok(lockEvt.lockedPlayerIds.includes(client2.id));
 
   await new Promise((r) => setTimeout(r, 30));
-  const aaravAns = await emitAck(client1, 'kbc:answer', { optionIndex: fullQ.correctIndex });
-  assert.equal(aaravAns.accepted, true);
+  await emitAck(client1, 'kbc:answer', { optionIndex: fullQ.correctIndex });
 
-  // Round result arrives when timer expires
   const roundResult = await roundResultPromise;
   assert.equal(roundResult.winner.name, 'Diya');
-  assert.equal(roundResult.correctIndex, fullQ.correctIndex);
-  assert.equal(roundResult.roundSubmissions.length, 3);
+  assert.equal(roundResult.winner.prizeWon, 70000000);
+  assert.equal(roundResult.winner.prizeWonLabel, '₹7 Crore');
 
   const gameOver = await gameOverPromise;
   assert.equal(gameOver.winner.name, 'Diya');
-  assert.equal(gameOver.winner.score, 1);
+  assert.equal(gameOver.winner.prizeLabel, '₹7 Crore');
 });

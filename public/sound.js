@@ -1,7 +1,7 @@
 /**
- * KBC-inspired Web Audio sound engine + Host Voice (Web Speech API).
- * Synthesizes orchestral suspense drone, heartbeat/clock ticks, lock chime,
- * intro swell, correct/wrong fanfares, and spoken host commentary.
+ * KBC-inspired Web Audio sound engine + Bilingual Host Voice (Hindi + English).
+ * Includes orchestral suspense drone, 15s studio clock tick-tock, lock-in chime,
+ * Computer Mahashay drumroll, correct/wrong fanfares, and SpeechSynthesis host.
  */
 class SoundFX {
   constructor() {
@@ -11,6 +11,17 @@ class SoundFX {
     this.musicNodes = null;
     this.musicStepTimer = null;
     this.musicStep = 0;
+    this.voices = [];
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      const refreshVoices = () => {
+        this.voices = window.speechSynthesis.getVoices() || [];
+      };
+      refreshVoices();
+      if (typeof window.speechSynthesis.addEventListener === 'function') {
+        window.speechSynthesis.addEventListener('voiceschanged', refreshVoices);
+      }
+    }
   }
 
   ensureCtx() {
@@ -58,14 +69,13 @@ class SoundFX {
     const ctx = this.ensureCtx();
     if (!ctx) return;
 
-    // Warm dark D-minor drone pad
     const masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime(0.001, ctx.currentTime);
-    masterGain.gain.exponentialRampToValueAtTime(0.055, ctx.currentTime + 0.6);
+    masterGain.gain.exponentialRampToValueAtTime(0.06, ctx.currentTime + 0.45);
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(420, ctx.currentTime);
+    filter.frequency.setValueAtTime(440, ctx.currentTime);
 
     const osc1 = ctx.createOscillator();
     const osc2 = ctx.createOscillator();
@@ -83,15 +93,14 @@ class SoundFX {
     osc2.start();
     this.musicNodes = { osc1, osc2, masterGain };
 
-    // Mysterious KBC-style arpeggiated pulse bed
     const motif = [293.66, 349.23, 440.0, 415.3, 349.23, 329.63, 293.66, 220.0];
     this.musicStep = 0;
     this.musicStepTimer = setInterval(() => {
       if (this.muted) return;
       const note = motif[this.musicStep % motif.length];
-      this.tone(note, 0.35, 'triangle', 0, 0.045, 900);
+      this.tone(note, 0.34, 'triangle', 0, 0.048, 950);
       this.musicStep += 1;
-    }, 500);
+    }, 450);
   }
 
   stopSuspenseMusic() {
@@ -103,9 +112,9 @@ class SoundFX {
       const { osc1, osc2, masterGain } = this.musicNodes;
       try {
         masterGain.gain.setValueAtTime(masterGain.gain.value || 0.02, this.ctx.currentTime);
-        masterGain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.15);
-        osc1.stop(this.ctx.currentTime + 0.18);
-        osc2.stop(this.ctx.currentTime + 0.18);
+        masterGain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.12);
+        osc1.stop(this.ctx.currentTime + 0.15);
+        osc2.stop(this.ctx.currentTime + 0.15);
       } catch {
         // Ignore already stopped oscillators
       }
@@ -114,30 +123,34 @@ class SoundFX {
   }
 
   playQuestionIntro() {
-    // Dramatic D-minor rising chime
-    this.tone(293.66, 0.22, 'sawtooth', 0, 0.1, 1200);
-    this.tone(349.23, 0.22, 'sawtooth', 0.14, 0.1, 1400);
-    this.tone(440.0, 0.28, 'sawtooth', 0.28, 0.12, 1600);
-    this.tone(587.33, 0.5, 'triangle', 0.44, 0.16, 2200);
+    this.tone(293.66, 0.2, 'sawtooth', 0, 0.1, 1200);
+    this.tone(349.23, 0.2, 'sawtooth', 0.13, 0.1, 1400);
+    this.tone(440.0, 0.26, 'sawtooth', 0.26, 0.12, 1600);
+    this.tone(587.33, 0.45, 'triangle', 0.4, 0.16, 2200);
   }
 
   playClockTick(secondsLeft) {
-    if (secondsLeft <= 10) {
-      // Urgent KBC heartbeat + high tick in final 10s
-      this.tone(95, 0.09, 'sine', 0, 0.14);
-      this.tone(1180, 0.06, 'triangle', 0.02, 0.08);
-      this.tone(1320, 0.05, 'triangle', 0.25, 0.05);
+    if (secondsLeft <= 5) {
+      // Intense final-5-seconds double heartbeat + sharp tick
+      this.tone(92, 0.09, 'sine', 0, 0.16);
+      this.tone(1280, 0.055, 'triangle', 0.01, 0.09);
+      this.tone(1420, 0.05, 'triangle', 0.25, 0.06);
     } else {
-      // Steady studio clock tick-tock
-      this.tone(secondsLeft % 2 === 0 ? 820 : 680, 0.05, 'sine', 0, 0.055);
-      this.tone(80, 0.08, 'sine', 0, 0.07);
+      this.tone(secondsLeft % 2 === 0 ? 840 : 690, 0.05, 'sine', 0, 0.06);
+      this.tone(78, 0.08, 'sine', 0, 0.075);
     }
   }
 
   playLock() {
-    // "Computer ji, lock kiya jaye!" confirmation chime
     this.tone(587.33, 0.11, 'triangle', 0, 0.16);
-    this.tone(880.0, 0.22, 'triangle', 0.09, 0.18);
+    this.tone(880.0, 0.24, 'triangle', 0.09, 0.19);
+  }
+
+  playDrumroll() {
+    this.stopSuspenseMusic();
+    for (let i = 0; i < 8; i++) {
+      this.tone(110 + i * 12, 0.09, 'triangle', i * 0.14, 0.11, 700);
+    }
   }
 
   playCorrect() {
@@ -145,7 +158,7 @@ class SoundFX {
     this.tone(523.25, 0.16, 'triangle', 0, 0.18);
     this.tone(659.25, 0.16, 'triangle', 0.11, 0.18);
     this.tone(783.99, 0.18, 'triangle', 0.22, 0.2);
-    this.tone(1046.5, 0.45, 'triangle', 0.34, 0.22);
+    this.tone(1046.5, 0.48, 'triangle', 0.34, 0.22);
   }
 
   playWrong() {
@@ -165,24 +178,50 @@ class SoundFX {
     this.tone(659.25, 0.15, 'triangle', 0.12, 0.18);
     this.tone(783.99, 0.15, 'triangle', 0.24, 0.18);
     this.tone(1046.5, 0.25, 'triangle', 0.36, 0.2);
-    this.tone(1318.5, 0.5, 'triangle', 0.52, 0.22);
+    this.tone(1318.5, 0.52, 'triangle', 0.52, 0.22);
   }
 
-  speak(text) {
+  hasHindiVoice() {
+    const list =
+      this.voices.length > 0
+        ? this.voices
+        : typeof window !== 'undefined' && 'speechSynthesis' in window
+        ? window.speechSynthesis.getVoices() || []
+        : [];
+    return list.some((v) => v.lang && v.lang.toLowerCase().startsWith('hi'));
+  }
+
+  speak(text, { lang = 'hi-IN', queue = false } = {}) {
     if (this.muted || !this.voiceEnabled) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
     try {
-      window.speechSynthesis.cancel();
+      if (!queue) window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
-      const voices = window.speechSynthesis.getVoices() || [];
-      const preferred =
-        voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('en-in')) ||
-        voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('en'));
-      if (preferred) utter.voice = preferred;
+      const voices =
+        this.voices.length > 0 ? this.voices : window.speechSynthesis.getVoices() || [];
+
+      let preferred = null;
+      if (lang.toLowerCase().startsWith('hi')) {
+        preferred =
+          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('hi')) ||
+          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('en-in')) ||
+          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('en'));
+      } else {
+        preferred =
+          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('en-in')) ||
+          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('en'));
+      }
+
+      if (preferred) {
+        utter.voice = preferred;
+        utter.lang = preferred.lang;
+      } else {
+        utter.lang = lang;
+      }
       utter.rate = 0.96;
       utter.pitch = 0.92;
-      utter.volume = 0.92;
+      utter.volume = 0.95;
       window.speechSynthesis.speak(utter);
     } catch {
       // Ignore speech errors if browser blocks autoplay

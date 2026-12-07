@@ -1,10 +1,13 @@
 const { selectQuestions } = require('./questions');
+const { formatRupees } = require('./ladder');
 
 const BOT_TIMING_BY_DIFFICULTY = {
-  easy: { minMs: 8000, maxMs: 26000, accuracy: 0.65 },
-  medium: { minMs: 4000, maxMs: 16000, accuracy: 0.82 },
-  smart: { minMs: 1800, maxMs: 8500, accuracy: 0.94 },
+  easy: { minMs: 5500, maxMs: 12200, accuracy: 0.62 },
+  medium: { minMs: 3000, maxMs: 8500, accuracy: 0.78 },
+  smart: { minMs: 1500, maxMs: 5000, accuracy: 0.9 },
 };
+
+const MAX_ACHIEVEMENT_RUPEES = 70000000; // ₹7 Crore
 
 class KbcGameEngine {
   constructor({ room, emit, onGameFinished, timingOverrides = {} }) {
@@ -14,20 +17,29 @@ class KbcGameEngine {
 
     this.getReadyMs = timingOverrides.getReadyMs ?? 2800;
     this.questionMs =
-      timingOverrides.questionMs ?? (Number(room.gameSettings?.secondsPerQuestion) || 40) * 1000;
-    this.roundResultMs = timingOverrides.roundResultMs ?? 5500;
+      timingOverrides.questionMs ?? (Number(room.gameSettings?.secondsPerQuestion) || 15) * 1000;
+    this.roundResultMs = timingOverrides.roundResultMs ?? 6500;
+    this.language = room.gameSettings?.language || 'both';
 
-    const requestedRounds = Number(room.gameSettings?.rounds) || 10;
+    const requestedRounds = Number(room.gameSettings?.rounds) || 16;
     this.questions = selectQuestions({
       category: room.gameSettings?.category || 'all',
-      difficulty: room.gameSettings?.difficulty || 'mixed',
+      difficulty: room.gameSettings?.difficulty || 'progressive',
       count: requestedRounds,
     });
+
+    this.ladder = this.questions.map((q) => ({
+      level: q.ladderLevel,
+      amount: q.prizeAmount,
+      label: q.prizeLabel,
+      difficulty: q.difficulty,
+      milestone: q.isMilestone,
+    }));
 
     this.currentRoundIndex = -1;
     this.phase = 'idle'; // 'get_ready' | 'question' | 'round_result' | 'finished'
     this.questionStartedAt = 0;
-    this.submissions = new Map(); // playerId -> { optionIndex, responseTimeMs, isCorrect }
+    this.submissions = new Map();
     this.roundWinner = null;
     this.timers = new Set();
     this.destroyed = false;
@@ -41,7 +53,9 @@ class KbcGameEngine {
           name: slot.occupant.name,
           avatar: slot.occupant.avatar,
           isBot: slot.occupant.isBot,
-          score: 0,
+          score: 0, // Prize won in INR (₹)
+          prizeLabel: '₹0',
+          wins: 0,
           streak: 0,
           bestStreak: 0,
           fastestMs: null,
@@ -80,6 +94,7 @@ class KbcGameEngine {
   getScoreboard() {
     return Array.from(this.playerStats.values()).sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
+      if (b.wins !== a.wins) return b.wins - a.wins;
       if (a.fastestMs !== null && b.fastestMs !== null) return a.fastestMs - b.fastestMs;
       if (a.fastestMs !== null) return -1;
       if (b.fastestMs !== null) return 1;
@@ -112,6 +127,11 @@ class KbcGameEngine {
       totalRounds: this.questions.length,
       category: q.category,
       difficulty: q.difficulty,
+      prizeAmount: q.prizeAmount,
+      prizeLabel: q.prizeLabel,
+      isMilestone: q.isMilestone,
+      language: this.language,
+      ladder: this.ladder,
       delayMs: this.getReadyMs,
       scoreboard: this.getScoreboard(),
     });
@@ -132,8 +152,15 @@ class KbcGameEngine {
       id: q.id,
       category: q.category,
       difficulty: q.difficulty,
+      prizeAmount: q.prizeAmount,
+      prizeLabel: q.prizeLabel,
+      isMilestone: q.isMilestone,
+      language: this.language,
+      ladder: this.ladder,
       question: q.question,
+      questionHi: q.questionHi,
       options: q.options,
+      optionsHi: q.optionsHi,
       timeLimitMs: this.questionMs,
       startedAt: this.questionStartedAt,
       scoreboard: this.getScoreboard(),
@@ -145,7 +172,6 @@ class KbcGameEngine {
       }
     }
 
-    // Wait for the full question timer to finish before revealing & scoring
     this.schedule(() => this.endRound(), this.questionMs);
   }
 
@@ -186,7 +212,6 @@ class KbcGameEngine {
     const responseTimeMs = Math.max(20, Date.now() - this.questionStartedAt);
     const isCorrect = optionIndex === q.correctIndex;
 
-    // Record answer secretly; reveal & award point only when timer finishes
     this.submissions.set(playerId, {
       optionIndex,
       responseTimeMs,
@@ -211,8 +236,9 @@ class KbcGameEngine {
     this.phase = 'round_result';
 
     const q = this.questions[this.currentRoundIndex];
+    const activePlayers = this.getActivePlayers();
+    const isSolo = activePlayers.length === 1;
 
-    // Find the first player (lowest responseTimeMs) who submitted the correct answer
     let fastestCorrectEntry = null;
     for (const [playerId, sub] of this.submissions.entries()) {
       if (sub.isCorrect) {
@@ -224,11 +250,14 @@ class KbcGameEngine {
 
     const winnerId = fastestCorrectEntry ? fastestCorrectEntry.playerId : null;
 
-    // Update stats after round ends
     for (const [playerId, pStats] of this.playerStats.entries()) {
       const sub = this.submissions.get(playerId);
       if (playerId === winnerId) {
-        pStats.score += 1;
+        pStats.wins += 1;
+        pStats.score = isSolo
+          ? q.prizeAmount
+          : Math.min(MAX_ACHIEVEMENT_RUPEES, pStats.score + q.prizeAmount);
+        pStats.prizeLabel = formatRupees(pStats.score);
         pStats.streak += 1;
         pStats.bestStreak = Math.max(pStats.bestStreak, pStats.streak);
         pStats.fastestMs =
@@ -256,13 +285,15 @@ class KbcGameEngine {
         avatar: wStats.avatar,
         isBot: wStats.isBot,
         responseTimeMs: fastestCorrectEntry.sub.responseTimeMs,
+        prizeWon: q.prizeAmount,
+        prizeWonLabel: q.prizeLabel,
+        totalPrizeLabel: wStats.prizeLabel,
       };
     } else {
       this.roundWinner = null;
     }
 
-    // Build per-player reveal list sorted by: correct first -> fastest time -> unsubmitted
-    const roundSubmissions = this.getActivePlayers()
+    const roundSubmissions = activePlayers
       .map((player) => {
         const sub = this.submissions.get(player.id);
         return {
@@ -290,9 +321,14 @@ class KbcGameEngine {
     this.emit('kbc:round_result', {
       roundNumber: this.currentRoundIndex + 1,
       totalRounds: this.questions.length,
+      prizeAmount: q.prizeAmount,
+      prizeLabel: q.prizeLabel,
+      language: this.language,
       correctIndex: q.correctIndex,
       correctOption: q.options[q.correctIndex],
+      correctOptionHi: q.optionsHi[q.correctIndex],
       funFact: q.funFact,
+      funFactHi: q.funFactHi,
       winner: this.roundWinner,
       roundSubmissions,
       nextDelayMs: this.roundResultMs,
@@ -326,6 +362,7 @@ class KbcGameEngine {
     this.emit('kbc:game_over', {
       scoreboard,
       winner: scoreboard[0] || null,
+      maxAchievementLabel: '₹7 Crore',
       awards: {
         fastestPlayer,
         streakPlayer,
@@ -341,4 +378,5 @@ class KbcGameEngine {
 module.exports = {
   KbcGameEngine,
   BOT_TIMING_BY_DIFFICULTY,
+  MAX_ACHIEVEMENT_RUPEES,
 };

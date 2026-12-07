@@ -12,9 +12,6 @@
   --danger: #dc2626;
   --gold: #f6c453;
   --gold-bright: #ffe082;
-  --kbc-navy: #0a092d;
-  --kbc-indigo: #1c1456;
-  --kbc-purple: #2f1767;
   --radius: 20px;
 }
 
@@ -46,7 +43,7 @@ body {
 .topbar {
   position: relative;
   z-index: 2;
-  max-width: 1120px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 16px 20px 8px;
   display: flex;
@@ -91,7 +88,7 @@ body {
 .container {
   position: relative;
   z-index: 2;
-  max-width: 1120px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 12px 20px 48px;
 }
@@ -190,7 +187,7 @@ select {
   color: var(--text);
   border-radius: 12px;
   padding: 10px 14px;
-  font-size: 1rem;
+  font-size: 0.96rem;
   outline: none;
 }
 input[type='text']:focus,
@@ -396,7 +393,7 @@ select:focus {
 
 .lobby-layout {
   display: grid;
-  grid-template-columns: 1.5fr 1fr;
+  grid-template-columns: 1.45fr 1fr;
   gap: 18px;
   align-items: start;
 }
@@ -531,14 +528,14 @@ select:focus {
 }
 
 /* ===================================================
-   REAL KBC HOT SEAT STUDIO ARENA
+   REAL KBC HOT SEAT STUDIO ARENA + PRIZE LADDER
    =================================================== */
 .kbc-studio {
   position: relative;
   border-radius: 26px;
-  padding: 20px;
+  padding: 18px;
   background:
-    radial-gradient(ellipse at 50% 18%, rgba(110, 56, 226, 0.42), transparent 55%),
+    radial-gradient(ellipse at 40% 18%, rgba(110, 56, 226, 0.42), transparent 55%),
     radial-gradient(ellipse at 50% 100%, rgba(246, 196, 83, 0.14), transparent 50%),
     linear-gradient(180deg, #0b0729 0%, #160d44 52%, #090622 100%);
   border: 2px solid rgba(246, 196, 83, 0.45);
@@ -552,42 +549,53 @@ select:focus {
   pointer-events: none;
   background:
     conic-gradient(from 165deg at 20% 0%, rgba(246, 196, 83, 0.08) 0deg, transparent 22deg),
-    conic-gradient(from 175deg at 80% 0%, rgba(167, 139, 250, 0.09) 0deg, transparent 22deg);
+    conic-gradient(from 175deg at 75% 0%, rgba(167, 139, 250, 0.09) 0deg, transparent 22deg);
+}
+
+.kbc-studio-layout {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr 225px;
+  gap: 18px;
+  align-items: start;
+}
+
+.kbc-main-col {
+  min-width: 0;
 }
 
 .kbc-studio-header {
-  position: relative;
-  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
   flex-wrap: wrap;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 .kbc-logo-emblem {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 
 .kbc-emblem-ring {
-  width: 56px;
-  height: 56px;
+  width: 54px;
+  height: 54px;
   border-radius: 50%;
   background: radial-gradient(circle, #2a1868, #0f0a34);
   border: 3px solid var(--gold);
   box-shadow: 0 0 18px rgba(246, 196, 83, 0.45);
   display: grid;
   place-items: center;
-  font-size: 1.7rem;
+  font-size: 1.65rem;
 }
 
 .kbc-show-title {
-  font-size: 1.15rem;
+  font-size: 1.12rem;
   font-weight: 900;
-  letter-spacing: 1.6px;
+  letter-spacing: 1.4px;
   background: linear-gradient(90deg, #ffe082, #f6c453, #fff3c4);
   -webkit-background-clip: text;
   background-clip: text;
@@ -596,7 +604,7 @@ select:focus {
 
 .kbc-meta-badges {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   margin-top: 5px;
   flex-wrap: wrap;
 }
@@ -607,16 +615,22 @@ select:focus {
   color: #fde68a;
   border-radius: 999px;
   padding: 3px 10px;
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   font-weight: 800;
-  letter-spacing: 0.8px;
+  letter-spacing: 0.7px;
 }
 
-/* Iconic KBC Circular Clock */
+.kbc-prize-tag {
+  background: linear-gradient(90deg, #f6c453, #f59e0b);
+  color: #1c1000;
+  border-color: #fff3c4;
+}
+
+/* Circular Clock */
 .kbc-clock-container {
   position: relative;
-  width: 96px;
-  height: 96px;
+  width: 92px;
+  height: 92px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
@@ -626,8 +640,8 @@ select:focus {
 }
 
 .kbc-clock-svg {
-  width: 96px;
-  height: 96px;
+  width: 92px;
+  height: 92px;
   transform: rotate(-90deg);
 }
 
@@ -644,7 +658,7 @@ select:focus {
   stroke-linecap: round;
   stroke-dasharray: 326.73;
   stroke-dashoffset: 0;
-  transition: stroke-dashoffset 0.12s linear, stroke 0.2s ease;
+  transition: stroke-dashoffset 0.1s linear, stroke 0.2s ease;
 }
 .kbc-clock-arc.urgent {
   stroke: #ef4444;
@@ -657,14 +671,13 @@ select:focus {
   align-items: center;
   line-height: 1;
 }
-
 .kbc-clock-num {
-  font-size: 1.7rem;
+  font-size: 1.65rem;
   font-weight: 900;
   color: #ffe082;
 }
 .kbc-clock-sec {
-  font-size: 0.62rem;
+  font-size: 0.6rem;
   font-weight: 800;
   letter-spacing: 1.2px;
   color: #a5b4fc;
@@ -673,23 +686,21 @@ select:focus {
 
 /* Scoreboard Strip */
 .scoreboard-strip {
-  position: relative;
-  z-index: 2;
   display: flex;
   gap: 10px;
   overflow-x: auto;
   padding-bottom: 6px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 .score-pill {
   background: linear-gradient(180deg, rgba(28, 20, 86, 0.92), rgba(11, 9, 44, 0.95));
   border: 2px solid rgba(246, 196, 83, 0.35);
   border-radius: 14px;
-  padding: 8px 14px;
+  padding: 8px 13px;
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 165px;
+  min-width: 175px;
 }
 .score-pill.leader {
   border-color: var(--gold-bright);
@@ -706,27 +717,29 @@ select:focus {
   margin-left: auto;
   font-weight: 900;
   color: var(--gold-bright);
-}
-
-/* KBC Ready & Question Stage */
-.kbc-hex-stage,
-.kbc-stage-board,
-.kbc-result-stage {
-  position: relative;
-  z-index: 2;
+  font-size: 0.92rem;
 }
 
 .center-panel {
   text-align: center;
-  padding: 46px 24px;
+  padding: 40px 22px;
   margin-bottom: 14px;
   border-radius: 22px;
   border: 2px solid rgba(246, 196, 83, 0.5);
   background: rgba(10, 9, 45, 0.85);
 }
-
+.kbc-ready-prize {
+  display: inline-block;
+  padding: 6px 18px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f6c453, #f59e0b);
+  color: #1f1100;
+  font-weight: 900;
+  font-size: 1.15rem;
+  margin-top: 10px;
+}
 .kbc-spotlight-icon {
-  font-size: 3.4rem;
+  font-size: 3.1rem;
   animation: bounce 0.9s infinite alternate;
 }
 @keyframes bounce {
@@ -743,7 +756,7 @@ select:focus {
 }
 .kbc-subtitle {
   color: #c7d2fe;
-  max-width: 580px;
+  max-width: 560px;
   margin: 0 auto;
 }
 
@@ -751,159 +764,157 @@ select:focus {
   text-align: center;
   color: #fde68a;
   font-weight: 700;
-  font-size: 0.96rem;
+  font-size: 0.95rem;
   margin-bottom: 12px;
-  letter-spacing: 0.3px;
 }
 
-/* Hexagonal Question Box with Connector Lines */
+/* Bilingual Question Frame */
 .kbc-question-wrapper {
   display: flex;
   align-items: center;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
-
 .kbc-gold-line {
   height: 2px;
-  flex: 0.12;
+  flex: 0.1;
   background: linear-gradient(90deg, transparent, var(--gold), transparent);
 }
-
 .kbc-question-hex {
   flex: 1;
   background: linear-gradient(180deg, #1b135c 0%, #0b0833 52%, #17104e 100%);
   border: 2.5px solid var(--gold);
   border-radius: 22px;
-  padding: 22px 28px;
+  padding: 18px 24px;
   box-shadow: 0 0 28px rgba(246, 196, 83, 0.28), inset 0 0 22px rgba(99, 102, 241, 0.25);
-  position: relative;
+  text-align: center;
 }
-
 .kbc-question-text {
   margin: 0;
-  font-size: 1.4rem;
-  line-height: 1.4;
-  text-align: center;
+  font-size: 1.28rem;
+  line-height: 1.38;
   color: #ffffff;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+.kbc-question-text-hi {
+  margin: 8px 0 0;
+  font-size: 1.15rem;
+  line-height: 1.4;
+  color: #fde68a;
+  font-weight: 700;
 }
 
 .kbc-lock-banner {
   background: linear-gradient(90deg, rgba(234, 88, 12, 0.25), rgba(245, 158, 11, 0.35), rgba(234, 88, 12, 0.25));
   border: 1.5px solid #fb923c;
   color: #fed7aa;
-  padding: 10px 16px;
+  padding: 9px 16px;
   border-radius: 999px;
   text-align: center;
   font-weight: 800;
-  margin: 0 auto 16px;
+  margin: 0 auto 14px;
   max-width: 680px;
 }
 
-/* KBC 2x2 Hex/Beveled Option Pills */
 .kbc-options-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 14px 20px;
-  margin-bottom: 16px;
+  gap: 12px 16px;
+  margin-bottom: 14px;
 }
 
 .kbc-option-btn {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 16px 22px;
+  gap: 12px;
+  padding: 13px 18px;
   border-radius: 999px;
   border: 2.5px solid var(--gold);
   background: linear-gradient(180deg, #1e1664 0%, #0c0936 55%, #161050 100%);
   color: #ffffff;
-  font-size: 1.06rem;
+  font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
   text-align: left;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.18);
   transition: transform 0.1s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
-
 .kbc-option-btn:hover:not(:disabled) {
   transform: translateY(-2px);
   box-shadow: 0 0 22px rgba(246, 196, 83, 0.55);
   background: linear-gradient(180deg, #2b2085 0%, #140f4f 100%);
 }
-
 .kbc-option-btn:disabled {
   cursor: not-allowed;
 }
-
-/* Classic KBC "Lock kiya jaye!" Orange-Gold highlight */
 .kbc-option-btn.locked-choice {
   background: linear-gradient(180deg, #fb923c 0%, #ea580c 55%, #c2410c 100%);
   border-color: #fff3c4;
-  color: #ffffff;
   box-shadow: 0 0 26px rgba(251, 146, 60, 0.75);
 }
-
 .kbc-option-btn.correct {
   background: linear-gradient(180deg, #22c55e 0%, #15803d 60%, #166534 100%);
   border-color: #bbf7d0;
   box-shadow: 0 0 28px rgba(34, 197, 94, 0.8);
 }
-
 .kbc-option-btn.wrong {
   background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
   border-color: #fecaca;
 }
-
 .kbc-opt-diamond {
   color: var(--gold-bright);
   font-weight: 900;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   flex-shrink: 0;
-  letter-spacing: 0.5px;
+}
+.kbc-opt-texts {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.kbc-opt-hi {
+  font-size: 0.88rem;
+  color: #fde68a;
+  font-weight: 600;
 }
 
-/* Result & Speed Reveal Stage */
+/* Result & Speed Reveal */
 .kbc-result-stage {
-  background: rgba(10, 9, 44, 0.9);
+  background: rgba(10, 9, 44, 0.92);
   border: 2px solid var(--gold);
   border-radius: 22px;
-  padding: 22px;
+  padding: 20px;
   margin-bottom: 14px;
   text-align: center;
 }
-
 .kbc-result-banner .result-emoji {
-  font-size: 3rem;
+  font-size: 2.9rem;
 }
-
 .kbc-correct-line {
-  font-size: 1.15rem;
+  font-size: 1.12rem;
   font-weight: 800;
   color: #86efac;
-  margin: 6px 0 14px;
+  margin: 6px 0 12px;
 }
 
 .kbc-breakdown-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 10px;
-  margin: 14px 0;
+  margin: 12px 0;
   text-align: left;
 }
-
 .breakdown-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 14px;
+  padding: 10px 12px;
   border-radius: 14px;
   background: rgba(25, 20, 74, 0.85);
   border: 1.5px solid rgba(255, 255, 255, 0.14);
 }
 .breakdown-item.winner {
   border-color: var(--gold-bright);
-  background: linear-gradient(90deg, rgba(246, 196, 83, 0.22), rgba(22, 163, 74, 0.25));
+  background: linear-gradient(90deg, rgba(246, 196, 83, 0.24), rgba(22, 163, 74, 0.26));
 }
 .breakdown-item.right {
   border-color: rgba(34, 197, 94, 0.6);
@@ -917,8 +928,8 @@ select:focus {
   background: rgba(56, 189, 248, 0.12);
   border: 1px solid rgba(56, 189, 248, 0.38);
   border-radius: 14px;
-  padding: 12px 16px;
-  margin: 12px auto 16px;
+  padding: 11px 15px;
+  margin: 12px auto 14px;
   max-width: 720px;
   line-height: 1.45;
   color: #e0f2fe;
@@ -932,12 +943,57 @@ select:focus {
   box-shadow: 0 0 20px rgba(246, 196, 83, 0.45);
 }
 
-.kbc-reaction-bar {
-  position: relative;
-  z-index: 2;
-  background: rgba(11, 9, 44, 0.85);
+/* Right Sidebar: KBC Money Tree Ladder */
+.kbc-ladder-panel {
+  background: linear-gradient(180deg, rgba(16, 12, 56, 0.95), rgba(8, 6, 32, 0.98));
+  border: 2px solid rgba(246, 196, 83, 0.45);
+  border-radius: 18px;
+  padding: 12px 10px;
+}
+.kbc-ladder-title {
+  text-align: center;
+  font-weight: 900;
+  font-size: 0.88rem;
+  letter-spacing: 1.1px;
+  color: var(--gold-bright);
+  margin-bottom: 8px;
+}
+.kbc-ladder-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.kbc-ladder-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #c7d2fe;
+}
+.kbc-ladder-step.milestone {
+  color: #fff3c4;
+  border: 1px solid rgba(246, 196, 83, 0.35);
+}
+.kbc-ladder-step.current {
+  background: linear-gradient(90deg, #fb923c, #f59e0b);
+  color: #1b0e00;
+  font-weight: 900;
+  box-shadow: 0 0 12px rgba(246, 196, 83, 0.6);
+}
+.kbc-ladder-step.passed {
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.14);
 }
 
+.kbc-reaction-bar {
+  background: rgba(11, 9, 44, 0.85);
+}
 .reaction-bar {
   display: flex;
   align-items: center;
@@ -1026,6 +1082,16 @@ select:focus {
   height: 100%;
   pointer-events: none;
   z-index: 40;
+}
+
+@media (max-width: 920px) {
+  .kbc-studio-layout {
+    grid-template-columns: 1fr;
+  }
+  .kbc-ladder-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  }
 }
 
 @media (max-width: 780px) {

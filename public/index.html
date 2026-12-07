@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Kids Arcade Hub — KBC &amp; Multiplayer Games</title>
+    <title>Kids Arcade Hub — Kaun Banega Quiz Champ (₹7 Crore)</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -71,7 +71,7 @@
             <div class="inline-controls">
               <label for="quickBotsCount">AI Bots:</label>
               <select id="quickBotsCount">
-                <option value="0">0 (Solo Practice)</option>
+                <option value="0">0 (Solo to ₹7 Crore)</option>
                 <option value="1">1 AI Bot</option>
                 <option value="3" selected>3 AI Bots</option>
                 <option value="5">5 AI Bots</option>
@@ -153,14 +153,23 @@
             </div>
 
             <div class="card" id="kbcSettingsCard">
-              <h3>⚙️ KBC Quiz Settings</h3>
+              <h3>⚙️ KBC Studio Settings</h3>
               <div class="settings-form">
                 <label>
-                  Difficulty
+                  Language
+                  <select id="settingLanguage">
+                    <option value="both" selected>Hindi + English</option>
+                    <option value="hi">हिंदी (Hindi Only)</option>
+                    <option value="en">English Only</option>
+                  </select>
+                </label>
+                <label>
+                  Difficulty Curve
                   <select id="settingDifficulty">
-                    <option value="mixed">Mixed (All Ages)</option>
-                    <option value="easy">Easy (Ages 6–9)</option>
-                    <option value="medium">Medium (Ages 10–14)</option>
+                    <option value="progressive" selected>Progressive (₹1K → ₹7 Cr)</option>
+                    <option value="easy">Easy Only</option>
+                    <option value="medium">Medium Only</option>
+                    <option value="hard">Hard Only</option>
                   </select>
                 </label>
                 <label>
@@ -174,20 +183,19 @@
                   </select>
                 </label>
                 <label>
-                  Questions
+                  Prize Ladder
                   <select id="settingRounds">
-                    <option value="5">5 Questions</option>
-                    <option value="10" selected>10 Questions</option>
-                    <option value="15">15 Questions</option>
+                    <option value="8">8 Steps (to ₹7 Cr)</option>
+                    <option value="12">12 Steps (to ₹7 Cr)</option>
+                    <option value="16" selected>16 Steps (Full ₹7 Cr)</option>
                   </select>
                 </label>
                 <label>
                   Timer
                   <select id="settingSeconds">
+                    <option value="15" selected>15 seconds (Official)</option>
                     <option value="20">20 seconds</option>
                     <option value="30">30 seconds</option>
-                    <option value="40" selected>40 seconds (Real KBC)</option>
-                    <option value="60">60 seconds</option>
                   </select>
                 </label>
               </div>
@@ -207,98 +215,110 @@
       <section id="kbcScreen" class="screen hidden kbc-studio">
         <div class="kbc-stage-spotlights" aria-hidden="true"></div>
 
-        <!-- KBC Top Header & Contestant Strip -->
-        <div class="kbc-studio-header">
-          <div class="kbc-logo-emblem">
-            <span class="kbc-emblem-ring">🏆</span>
-            <div>
-              <div class="kbc-show-title">KAUN BANEGA QUIZ CHAMP</div>
-              <div class="kbc-meta-badges">
-                <span id="kbcRoundBadge" class="kbc-tag">Q 1 / 10</span>
-                <span id="kbcCatBadge" class="kbc-tag">SPACE</span>
-                <span id="kbcDiffBadge" class="kbc-tag">EASY</span>
+        <div class="kbc-studio-layout">
+          <div class="kbc-main-col">
+            <div class="kbc-studio-header">
+              <div class="kbc-logo-emblem">
+                <span class="kbc-emblem-ring">🏆</span>
+                <div>
+                  <div class="kbc-show-title">KAUN BANEGA QUIZ CHAMP</div>
+                  <div class="kbc-meta-badges">
+                    <span id="kbcRoundBadge" class="kbc-tag">Q 1 / 16</span>
+                    <span id="kbcPrizeBadge" class="kbc-tag kbc-prize-tag">₹1,000</span>
+                    <span id="kbcCatBadge" class="kbc-tag">SPACE</span>
+                    <span id="kbcDiffBadge" class="kbc-tag">EASY</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Iconic 15-Second KBC Circular Clock -->
+              <div class="kbc-clock-container" aria-label="Question Countdown Timer">
+                <svg class="kbc-clock-svg" viewBox="0 0 120 120">
+                  <circle class="kbc-clock-track" cx="60" cy="60" r="52" />
+                  <circle id="kbcClockArc" class="kbc-clock-arc" cx="60" cy="60" r="52" />
+                </svg>
+                <div class="kbc-clock-inner">
+                  <span id="kbcTimerText" class="kbc-clock-num">15</span>
+                  <span class="kbc-clock-sec">SEC</span>
+                </div>
               </div>
             </div>
-          </div>
 
-          <!-- Iconic KBC Circular Clock -->
-          <div class="kbc-clock-container" aria-label="Question Countdown Timer">
-            <svg class="kbc-clock-svg" viewBox="0 0 120 120">
-              <circle class="kbc-clock-track" cx="60" cy="60" r="52" />
-              <circle id="kbcClockArc" class="kbc-clock-arc" cx="60" cy="60" r="52" />
-            </svg>
-            <div class="kbc-clock-inner">
-              <span id="kbcTimerText" class="kbc-clock-num">40</span>
-              <span class="kbc-clock-sec">SEC</span>
+            <div id="kbcScoreboard" class="scoreboard-strip"></div>
+
+            <!-- Get Ready State -->
+            <div id="kbcReadyPanel" class="kbc-hex-stage center-panel hidden">
+              <div class="kbc-spotlight-icon">✨</div>
+              <div id="kbcReadyPrize" class="kbc-ready-prize">For ₹1,000</div>
+              <h2 id="kbcReadyTitle" class="kbc-gold-title">Welcome to the Hot Seat!</h2>
+              <p class="kbc-subtitle">
+                15 seconds on the clock! Lock your answer fast — fastest right answer wins the prize when time ends!
+              </p>
+            </div>
+
+            <!-- Active Question Panel -->
+            <div id="kbcQuestionPanel" class="kbc-stage-board hidden">
+              <div class="kbc-host-status" id="kbcHostStatus">
+                🎙️ Computer ji, sawaal screen par pesh kiya jaye...
+              </div>
+
+              <div class="kbc-question-wrapper">
+                <div class="kbc-gold-line"></div>
+                <div class="kbc-question-hex">
+                  <h2 id="kbcQuestionText" class="kbc-question-text">Question loads here...</h2>
+                  <p id="kbcQuestionTextHi" class="kbc-question-text-hi"></p>
+                </div>
+                <div class="kbc-gold-line"></div>
+              </div>
+
+              <div id="kbcLockStatusBanner" class="kbc-lock-banner hidden"></div>
+
+              <div id="kbcOptionsGrid" class="kbc-options-grid"></div>
+            </div>
+
+            <!-- End-of-Timer Reveal & Computer Mahashay Suspense -->
+            <div id="kbcResultPanel" class="kbc-result-stage hidden">
+              <div class="kbc-result-banner">
+                <div id="kbcResultEmoji" class="result-emoji">⏳</div>
+                <h2 id="kbcResultHeadline" class="kbc-gold-title">
+                  Computer mahashay, batayein iska sahi jawaab kya hai?
+                </h2>
+                <p id="kbcCorrectAnswerLine" class="kbc-correct-line"></p>
+              </div>
+
+              <div id="kbcRoundBreakdown" class="kbc-breakdown-list"></div>
+
+              <div id="kbcFunFact" class="kbc-fun-fact"></div>
+
+              <div class="result-actions">
+                <button id="kbcNextBtn" class="btn kbc-gold-btn hidden" type="button">
+                  Next Question ➡️
+                </button>
+              </div>
+            </div>
+
+            <!-- Safe Emoji Reaction Bar -->
+            <div class="reaction-bar card kbc-reaction-bar">
+              <span class="muted">Audience:</span>
+              <div id="reactionButtons" class="reaction-buttons"></div>
+              <div id="reactionFeed" class="reaction-feed"></div>
             </div>
           </div>
-        </div>
 
-        <div id="kbcScoreboard" class="scoreboard-strip"></div>
-
-        <!-- Get Ready State -->
-        <div id="kbcReadyPanel" class="kbc-hex-stage center-panel hidden">
-          <div class="kbc-spotlight-icon">✨</div>
-          <h2 id="kbcReadyTitle" class="kbc-gold-title">Welcome to the Hot Seat!</h2>
-          <p class="kbc-subtitle">
-            40 seconds on the clock! Lock your answer fast — fastest right answer wins the point when time ends!
-          </p>
-        </div>
-
-        <!-- Active Question Panel (Real KBC Hexagonal Question + A/B/C/D Grid) -->
-        <div id="kbcQuestionPanel" class="kbc-stage-board hidden">
-          <div class="kbc-host-status" id="kbcHostStatus">
-            🎙️ Computer ji, sawaal screen par pesh kiya jaye...
-          </div>
-
-          <div class="kbc-question-wrapper">
-            <div class="kbc-gold-line"></div>
-            <div class="kbc-question-hex">
-              <h2 id="kbcQuestionText" class="kbc-question-text">Question loads here...</h2>
-            </div>
-            <div class="kbc-gold-line"></div>
-          </div>
-
-          <div id="kbcLockStatusBanner" class="kbc-lock-banner hidden">
-            🔒 Answer Locked! Waiting for the 40-second timer to finish to reveal who answered first...
-          </div>
-
-          <div id="kbcOptionsGrid" class="kbc-options-grid"></div>
-        </div>
-
-        <!-- End-of-Timer Reveal & Speed Leaderboard -->
-        <div id="kbcResultPanel" class="kbc-result-stage hidden">
-          <div class="kbc-result-banner">
-            <div id="kbcResultEmoji" class="result-emoji">🎉</div>
-            <h2 id="kbcResultHeadline" class="kbc-gold-title">Time's Up!</h2>
-            <p id="kbcCorrectAnswerLine" class="kbc-correct-line"></p>
-          </div>
-
-          <div id="kbcRoundBreakdown" class="kbc-breakdown-list"></div>
-
-          <div id="kbcFunFact" class="kbc-fun-fact"></div>
-
-          <div class="result-actions">
-            <button id="kbcNextBtn" class="btn kbc-gold-btn hidden" type="button">
-              Next Question ➡️
-            </button>
-          </div>
-        </div>
-
-        <!-- Safe Emoji Reaction Bar -->
-        <div class="reaction-bar card kbc-reaction-bar">
-          <span class="muted">Live Audience Reactions:</span>
-          <div id="reactionButtons" class="reaction-buttons"></div>
-          <div id="reactionFeed" class="reaction-feed"></div>
+          <!-- Right Sidebar: Authentic KBC ₹1,000 -> ₹7 Crore Money Tree -->
+          <aside class="kbc-ladder-panel" aria-label="Prize Ladder">
+            <div class="kbc-ladder-title">💰 PRIZE LADDER</div>
+            <ul id="kbcLadderList" class="kbc-ladder-list"></ul>
+          </aside>
         </div>
       </section>
 
-      <!-- SCREEN 4: PODIUM / GAME OVER -->
+      <!-- SCREEN 4: PODIUM / ₹7 CRORE CELEBRATION -->
       <section id="podiumScreen" class="screen hidden">
         <div class="card podium-card kbc-podium-card">
           <div class="trophy-hero">🏆</div>
           <h2 id="podiumTitle" class="kbc-gold-title">Match Complete!</h2>
-          <p id="podiumSubtitle" class="muted">Final Leaderboard &amp; Awards</p>
+          <p id="podiumSubtitle" class="muted">Final Winnings &amp; Awards (Max ₹7 Crore)</p>
 
           <div id="podiumStandings" class="podium-standings"></div>
           <div id="podiumAwards" class="awards-row"></div>
