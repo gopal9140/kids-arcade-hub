@@ -15,11 +15,14 @@ class KbcGameEngine {
     this.emit = emit;
     this.onGameFinished = onGameFinished;
 
-    this.getReadyFallbackMs = timingOverrides.getReadyMs ?? 12000;
-    this.readingFallbackMs = timingOverrides.readingFallbackMs ?? 26000;
+    this.getReadyFallbackMs = timingOverrides.getReadyMs ?? 14000;
+    this.readingFallbackMs = timingOverrides.readingFallbackMs ?? 34000;
     this.questionMs =
       timingOverrides.questionMs ?? (Number(room.gameSettings?.secondsPerQuestion) || 15) * 1000;
-    this.soloLockDelayMs = timingOverrides.soloLockDelayMs ?? 1700;
+    this.lifelinePauseMs = timingOverrides.lifelinePauseMs ?? 5000;
+    this.lockCheckMs = timingOverrides.lockCheckMs ?? 8000;
+    this.jackpotWinFallbackMs = timingOverrides.jackpotWinMs ?? 28000;
+    this.jackpotLoseFallbackMs = timingOverrides.jackpotLoseMs ?? 18000;
     this.roundResultFallbackMs = timingOverrides.roundResultMs ?? 18000;
     this.language = room.gameSettings?.language || 'both';
 
@@ -39,13 +42,21 @@ class KbcGameEngine {
     }));
 
     this.currentRoundIndex = -1;
-    // 'idle' | 'get_ready' | 'reading' | 'question' | 'round_result' | 'finished'
+    // 'idle' | 'get_ready' | 'reading' | 'question' | 'lifeline_pause' | 'lock_check' | 'round_result' | 'finished'
     this.phase = 'idle';
     this.questionStartedAt = 0;
+    this.questionSegmentStart = 0;
+    this.accumulatedActiveMs = 0;
+    this.activeQuestionRemainingMs = this.questionMs;
+    this.pendingLifeline = null;
+    this.lockCheckStartedAt = 0;
     this.submissions = new Map();
     this.claimedOptions = new Map(); // optionIndex -> { playerId, name, avatar, responseTimeMs }
     this.roundWinner = null;
     this.endAfterResult = false;
+    this.endedByQuit = false;
+    this.lastRoundWasJackpotFinale = false;
+    this.pendingJackpotReason = null;
     this.timers = new Set();
     this.destroyed = false;
 
@@ -67,6 +78,15 @@ class KbcGameEngine {
           fastestMs: null,
           wrongCount: 0,
           eliminated: false,
+          quitWithSafe: false,
+          lifelines: {
+            fiftyFifty: false,
+            phoneFriend: false,
+            expert: false,
+            audiencePoll: false,
+          },
+          hiddenOptionsRound: -1,
+          hiddenOptions: [],
         });
       }
     }
@@ -138,6 +158,8 @@ class KbcGameEngine {
     this.submissions.clear();
     this.claimedOptions.clear();
     this.roundWinner = null;
+    this.lastRoundWasJackpotFinale = false;
+    this.pendingJackpotReason = null;
 
     const q = this.questions[this.currentRoundIndex];
     this.emit('kbc:get_ready', {
@@ -200,6 +222,10 @@ class KbcGameEngine {
     this.clearAllTimers();
     this.phase = 'question';
     this.questionStartedAt = Date.now();
+    this.questionSegmentStart = this.questionStartedAt;
+    this.accumulatedActiveMs = 0;
+    this.activeQuestionRemainingMs = this.questionMs;
+    this.pendingLifeline = null;
 
     const q = this.questions[this.currentRoundIndex];
     this.emit('kbc:clock_start', {
@@ -209,17 +235,17 @@ class KbcGameEngine {
     });
 
     for (const player of this.getActivePlayers()) {
-      if (player.isBot) {
-        this.scheduleBotAttempt(player, q);
+      if (player.isBot && !this.submissions.has(player.id)) {
+        this.scheduleBotAttempt(player, q, this.activeQuestionRemainingMs);
       }
     }
 
-    this.schedule(() => this.endRound(), this.questionMs);
+    this.schedule(() => this.beginLockCheck('timeout'), this.activeQuestionRemainingMs);
   }
 
-  scheduleBotAttempt(bot, question) {
+  scheduleBotAttempt(bot, question, windowMs = this.questionMs) {
     const profile = BOT_TIMING_BY_DIFFICULTY[bot.botDifficulty] || BOT_TIMING_BY_DIFFICULTY.medium;
-    const maxAllowed = Math.max(300, this.questionMs - 400);
+    const maxAllowed = Math.max(300, windowMs - 400);
     const minClamped = Math.min(profile.minMs, maxAllowed * 0.35);
     const maxClamped = Math.min(profile.maxMs, maxAllowed);
     const delay = minClamped + Math.floor(Math.random() * Math.max(100, maxClamped - minClamped));
@@ -262,6 +288,9 @@ class KbcGameEngine {
     if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex > 3) {
       return { accepted: false, reason: 'Invalid option.' };
     }
+    if (stats.hiddenOptionsRound === this.currentRoundIndex && stats.hiddenOptions.includes(optionIndex)) {
+      return { accepted: false, reason: 'That option was eliminated by 50:50!' };
+    }
     if (this.playerStats.size > 1 && this.claimedOptions.has(optionIndex)) {
       const claimer = this.claimedOptions.get(optionIndex);
       return {
@@ -271,7 +300,10 @@ class KbcGameEngine {
     }
 
     const q = this.questions[this.currentRoundIndex];
-    const responseTimeMs = Math.max(20, Date.now() - this.questionStartedAt);
+    const responseTimeMs = Math.max(
+      20,
+      this.accumulatedActiveMs + (Date.now() - this.questionSegmentStart)
+    );
     const isCorrect = optionIndex === q.correctIndex;
 
     this.submissions.set(playerId, {
@@ -308,16 +340,297 @@ class KbcGameEngine {
     });
 
     if (isSoloImmediate) {
-      // Playing alone: stop the countdown timer and proceed to reveal after lock voice
-      this.clearAllTimers();
-      this.schedule(() => this.endRound('solo_locked'), this.soloLockDelayMs);
+      // Playing alone: stop question timer, play 8s Computer Mahashay lock-check & wait 8s
+      this.beginLockCheck('solo_locked');
     }
 
     return { accepted: true, lockedOption: optionIndex, responseTimeMs, soloImmediate: isSoloImmediate };
   }
 
-  endRound(endedReason = 'timeout') {
+  submitLifeline(playerId, type) {
+    if (this.phase !== 'question') {
+      return { ok: false, error: 'Lifelines can only be used while the question timer is running!' };
+    }
+    const stats = this.playerStats.get(playerId);
+    if (!stats || stats.eliminated) {
+      return { ok: false, error: 'Player cannot use a lifeline right now.' };
+    }
+    if (this.submissions.has(playerId)) {
+      return { ok: false, error: 'Answer already locked for this question!' };
+    }
+    const allowedTypes = ['fiftyFifty', 'phoneFriend', 'expert', 'audiencePoll'];
+    if (!allowedTypes.includes(type)) {
+      return { ok: false, error: 'Unknown lifeline.' };
+    }
+    if (stats.lifelines[type]) {
+      return { ok: false, error: 'Lifeline already used in this game!' };
+    }
+
+    const q = this.questions[this.currentRoundIndex];
+    stats.lifelines[type] = true;
+
+    const segElapsed = Math.max(0, Date.now() - this.questionSegmentStart);
+    this.accumulatedActiveMs += segElapsed;
+    this.activeQuestionRemainingMs = Math.max(1500, this.activeQuestionRemainingMs - segElapsed);
+
+    this.clearAllTimers();
+    this.phase = 'lifeline_pause';
+
+    let result;
+    if (type === 'fiftyFifty') {
+      const wrongIndices = [0, 1, 2, 3].filter((i) => i !== q.correctIndex);
+      const unclaimedWrong = wrongIndices.filter((i) => !this.claimedOptions.has(i));
+      const pool = unclaimedWrong.length >= 2 ? unclaimedWrong : wrongIndices;
+      const removedIndices = [...pool].sort(() => Math.random() - 0.5).slice(0, 2);
+      stats.hiddenOptionsRound = this.currentRoundIndex;
+      stats.hiddenOptions = removedIndices;
+      result = { type, removedIndices };
+    } else if (type === 'phoneFriend') {
+      result = {
+        type,
+        correctIndex: q.correctIndex,
+        correctOption: q.options[q.correctIndex],
+        correctOptionHi: q.optionsHi[q.correctIndex],
+      };
+    } else if (type === 'expert') {
+      result = {
+        type,
+        correctIndex: q.correctIndex,
+        correctOption: q.options[q.correctIndex],
+        correctOptionHi: q.optionsHi[q.correctIndex],
+        funFact: q.funFact,
+        funFactHi: q.funFactHi,
+      };
+    } else {
+      // Audience Poll: highest percentage bar on real answer, 0% on any 50:50 hidden options
+      const hiddenSet =
+        stats.hiddenOptionsRound === this.currentRoundIndex
+          ? new Set(stats.hiddenOptions)
+          : new Set();
+      const activeWrongs = [0, 1, 2, 3].filter((i) => i !== q.correctIndex && !hiddenSet.has(i));
+      const correctPct = 62 + Math.floor(Math.random() * 15);
+      let rem = 100 - correctPct;
+      const votes = [0, 0, 0, 0];
+      votes[q.correctIndex] = correctPct;
+      activeWrongs.forEach((optIdx, idx) => {
+        if (idx === activeWrongs.length - 1) {
+          votes[optIdx] = rem;
+        } else {
+          const minLeave = (activeWrongs.length - 1 - idx) * 2;
+          const maxTake = Math.max(2, rem - minLeave);
+          const share = Math.max(2, Math.floor(Math.random() * maxTake));
+          votes[optIdx] = share;
+          rem -= share;
+        }
+      });
+      result = {
+        type,
+        votes,
+        correctIndex: q.correctIndex,
+      };
+    }
+
+    this.pendingLifeline = {
+      playerId,
+      playerName: stats.name,
+      type,
+      result,
+    };
+
+    const pausedAt = Date.now();
+    this.emit('kbc:lifeline_pause', {
+      roundNumber: this.currentRoundIndex + 1,
+      playerId,
+      playerName: stats.name,
+      type,
+      pauseMs: this.lifelinePauseMs,
+      startedAt: pausedAt,
+      remainingMs: this.activeQuestionRemainingMs,
+      totalMs: this.questionMs,
+      scoreboard: this.getScoreboard(),
+    });
+
+    this.schedule(() => this.resumeAfterLifeline(), this.lifelinePauseMs);
+
+    return {
+      ok: true,
+      type,
+      paused: true,
+      pauseMs: this.lifelinePauseMs,
+      lifelines: { ...stats.lifelines },
+      ...result,
+    };
+  }
+
+  resumeAfterLifeline() {
+    if (this.phase !== 'lifeline_pause' || this.destroyed) return;
+    this.clearAllTimers();
+    this.phase = 'question';
+    this.questionSegmentStart = Date.now();
+
+    const pending = this.pendingLifeline;
+    this.pendingLifeline = null;
+
+    const q = this.questions[this.currentRoundIndex];
+    for (const player of this.getActivePlayers()) {
+      if (player.isBot && !this.submissions.has(player.id)) {
+        this.scheduleBotAttempt(player, q, this.activeQuestionRemainingMs);
+      }
+    }
+
+    this.schedule(() => this.beginLockCheck('timeout'), this.activeQuestionRemainingMs);
+
+    this.emit('kbc:lifeline_resume', {
+      roundNumber: this.currentRoundIndex + 1,
+      playerId: pending?.playerId || null,
+      playerName: pending?.playerName || null,
+      type: pending?.type || null,
+      result: pending?.result || null,
+      remainingMs: this.activeQuestionRemainingMs,
+      totalMs: this.questionMs,
+      resumedAt: this.questionSegmentStart,
+      scoreboard: this.getScoreboard(),
+    });
+  }
+
+  submitQuit(playerId) {
+    if (this.phase === 'idle' || this.phase === 'finished') {
+      return { ok: false, error: 'Game is not currently active.' };
+    }
+    const stats = this.playerStats.get(playerId);
+    if (!stats) {
+      return { ok: false, error: 'Player is not in this match.' };
+    }
+    if (stats.eliminated) {
+      return { ok: false, error: 'You have already finished this match.' };
+    }
+    if (stats.safePrize <= 0) {
+      return {
+        ok: false,
+        error: 'Cross at least one Safe Padav (₹40,000+) first to quit with a safe prize!',
+      };
+    }
+
+    stats.score = stats.safePrize;
+    stats.prizeLabel = formatRupees(stats.score);
+    stats.quitWithSafe = true;
+    stats.eliminated = true;
+
+    const slot = this.room.slots.find((s) => s.occupant && s.occupant.id === playerId);
+    if (slot && slot.occupant) {
+      slot.occupant.score = stats.score;
+    }
+
+    const survivors = this.getActivePlayers();
+    const survivingHumans = survivors.filter((p) => !p.isBot);
+    if (survivors.length === 0 || survivingHumans.length === 0) {
+      this.endedByQuit = true;
+      this.finishGame();
+    } else {
+      this.emit('kbc:player_quit', {
+        playerId,
+        name: stats.name,
+        avatar: stats.avatar,
+        safePrize: stats.safePrize,
+        safePrizeLabel: stats.prizeLabel,
+        scoreboard: this.getScoreboard(),
+      });
+    }
+
+    return {
+      ok: true,
+      safePrize: stats.safePrize,
+      safePrizeLabel: stats.prizeLabel,
+    };
+  }
+
+  beginLockCheck(reason = 'locked') {
     if (this.phase !== 'question') return;
+    if (this.submissions.size === 0) {
+      this.endRound(reason);
+      return;
+    }
+
+    const q = this.questions[this.currentRoundIndex];
+    if (q.prizeAmount >= MAX_ACHIEVEMENT_RUPEES) {
+      this.beginJackpotFinale(reason);
+      return;
+    }
+
+    this.clearAllTimers();
+    this.phase = 'lock_check';
+    this.lockCheckStartedAt = Date.now();
+
+    const claimedMapObj = {};
+    for (const [optIdx, info] of this.claimedOptions.entries()) {
+      claimedMapObj[optIdx] = {
+        playerId: info.playerId,
+        name: info.name,
+        avatar: info.avatar,
+      };
+    }
+
+    this.emit('kbc:lock_check', {
+      roundNumber: this.currentRoundIndex + 1,
+      reason,
+      checkMs: this.lockCheckMs,
+      startedAt: this.lockCheckStartedAt,
+      claimedOptions: claimedMapObj,
+      lockedPlayerIds: Array.from(this.submissions.keys()),
+    });
+
+    this.schedule(() => this.endRound(reason), this.lockCheckMs);
+  }
+
+  beginJackpotFinale(reason = 'jackpot_locked') {
+    this.clearAllTimers();
+    this.phase = 'jackpot_wait';
+    this.lastRoundWasJackpotFinale = true;
+    this.pendingJackpotReason = reason;
+
+    const q = this.questions[this.currentRoundIndex];
+    const hasWinner = Array.from(this.submissions.values()).some((s) => s.isCorrect);
+
+    const claimedMapObj = {};
+    for (const [optIdx, info] of this.claimedOptions.entries()) {
+      claimedMapObj[optIdx] = {
+        playerId: info.playerId,
+        name: info.name,
+        avatar: info.avatar,
+      };
+    }
+
+    this.emit('kbc:jackpot_finale', {
+      roundNumber: this.currentRoundIndex + 1,
+      totalRounds: this.questions.length,
+      isWinner: hasWinner,
+      prizeAmount: q.prizeAmount,
+      prizeLabel: q.prizeLabel,
+      revealBeforeEndMs: hasWinner ? 5000 : 0,
+      correctIndex: q.correctIndex,
+      correctOption: q.options[q.correctIndex],
+      correctOptionHi: q.optionsHi[q.correctIndex],
+      funFact: q.funFact,
+      funFactHi: q.funFactHi,
+      claimedOptions: claimedMapObj,
+      isSolo: this.playerStats.size === 1,
+      scoreboard: this.getScoreboard(),
+    });
+
+    const fallbackMs = hasWinner ? this.jackpotWinFallbackMs : this.jackpotLoseFallbackMs;
+    this.schedule(() => this.endRound(reason), fallbackMs);
+  }
+
+  signalJackpotDone(expectedRound = null) {
+    if (this.phase !== 'jackpot_wait') return;
+    if (expectedRound && this.currentRoundIndex + 1 !== expectedRound) return;
+    this.endRound(this.pendingJackpotReason || 'jackpot_done');
+  }
+
+  endRound(endedReason = 'timeout') {
+    if (this.phase !== 'question' && this.phase !== 'lock_check' && this.phase !== 'jackpot_wait') {
+      return;
+    }
     this.clearAllTimers();
     this.phase = 'round_result';
 
@@ -359,14 +672,13 @@ class KbcGameEngine {
         pStats.streak = 0;
         if (sub && !sub.isCorrect) {
           pStats.wrongCount += 1;
-          if (isSoloMatch) {
-            // In Solo mode, wrong answer ends run & drops payout to highest Safe Padav
-            pStats.eliminated = true;
-            pStats.score = pStats.safePrize;
-            pStats.prizeLabel = formatRupees(pStats.score);
-            eliminatedThisRound.push(playerId);
-          }
-          // In Multiplayer mode, players are NOT eliminated — they keep playing & whoever wins most ₹ wins!
+        }
+        if (isSoloMatch && (!sub || !sub.isCorrect)) {
+          // In Solo mode, wrong answer OR no answer before timer ends ends the run & locks Safe Padav
+          pStats.eliminated = true;
+          pStats.score = pStats.safePrize;
+          pStats.prizeLabel = formatRupees(pStats.score);
+          eliminatedThisRound.push(playerId);
         }
       }
 
@@ -439,6 +751,7 @@ class KbcGameEngine {
       winner: this.roundWinner,
       eliminatedPlayerIds: eliminatedThisRound,
       matchEndingOnLoss: this.endAfterResult,
+      afterJackpotFinale: this.lastRoundWasJackpotFinale,
       roundSubmissions,
       nextDelayMs: this.roundResultFallbackMs,
       scoreboard: this.getScoreboard(),
@@ -478,6 +791,7 @@ class KbcGameEngine {
       scoreboard,
       winner: scoreboard[0] || null,
       endedByElimination: this.endAfterResult,
+      endedByQuit: this.endedByQuit,
       maxAchievementLabel: '₹7 Crore',
       awards: {
         fastestPlayer,

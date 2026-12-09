@@ -1,6 +1,12 @@
 const AVATARS = ['🦁', '🐼', '🦊', '🐸', '🦄', '🐙', '🐯', '🐨'];
 const REACTIONS = ['🎉', '⚡', '🤔', '👏', '😂', '🔥', '👑', '💡'];
 const LETTERS = ['A', 'B', 'C', 'D'];
+const STUDENT_LEVEL_LABELS = {
+  easy: 'CLASS 6–10',
+  medium: 'GRADUATION',
+  hard: 'MASTER’S',
+  expert: 'MASTER’S',
+};
 const CLOCK_CIRCUMFERENCE = 2 * Math.PI * 52;
 
 const state = {
@@ -21,6 +27,10 @@ const state = {
   ttLastTickSec: null,
   ttState: null,
   timerInterval: null,
+  kbcLockCheckInterval: null,
+  kbcLifelineAnimInterval: null,
+  kbcHiddenOptions: new Set(),
+  kbcCurrentIsMilestone: false,
   revealTimeout: null,
   lastTickSec: null,
   clockRunning: false,
@@ -39,6 +49,7 @@ const els = {
   podiumScreen: document.getElementById('podiumScreen'),
   toastBanner: document.getElementById('toastBanner'),
   voiceToggleBtn: document.getElementById('voiceToggleBtn'),
+  voiceSpeedSelect: document.getElementById('voiceSpeedSelect'),
   soundToggleBtn: document.getElementById('soundToggleBtn'),
   leaveRoomBtn: document.getElementById('leaveRoomBtn'),
 
@@ -87,8 +98,16 @@ const els = {
   kbcPrizeBadge: document.getElementById('kbcPrizeBadge'),
   kbcCatBadge: document.getElementById('kbcCatBadge'),
   kbcDiffBadge: document.getElementById('kbcDiffBadge'),
+  kbcQuitBtn: document.getElementById('kbcQuitBtn'),
+  kbcLife5050: document.getElementById('kbcLife5050'),
+  kbcLifePhone: document.getElementById('kbcLifePhone'),
+  kbcLifeAudience: document.getElementById('kbcLifeAudience'),
+  kbcLifeExpert: document.getElementById('kbcLifeExpert'),
   kbcClockArc: document.getElementById('kbcClockArc'),
   kbcTimerText: document.getElementById('kbcTimerText'),
+  kbcCenterTimer: document.getElementById('kbcCenterTimer'),
+  kbcCenterTimerNum: document.getElementById('kbcCenterTimerNum'),
+  kbcLifelinePanel: document.getElementById('kbcLifelinePanel'),
   kbcScoreboard: document.getElementById('kbcScoreboard'),
   kbcLadderList: document.getElementById('kbcLadderList'),
   kbcVoiceWave: document.getElementById('kbcVoiceWave'),
@@ -153,6 +172,7 @@ const els = {
   backToLobbyBtn: document.getElementById('backToLobbyBtn'),
   waitingHostNote: document.getElementById('waitingHostNote'),
   confettiCanvas: document.getElementById('confettiCanvas'),
+  moneyRainLayer: document.getElementById('moneyRainLayer'),
 };
 
 function formatRupeesSafe(amount, fallbackLabel) {
@@ -193,6 +213,14 @@ function clearTimers() {
   if (state.ttTimerInterval) {
     clearInterval(state.ttTimerInterval);
     state.ttTimerInterval = null;
+  }
+  if (state.kbcLockCheckInterval) {
+    clearInterval(state.kbcLockCheckInterval);
+    state.kbcLockCheckInterval = null;
+  }
+  if (state.kbcLifelineAnimInterval) {
+    clearInterval(state.kbcLifelineAnimInterval);
+    state.kbcLifelineAnimInterval = null;
   }
   if (state.revealTimeout) {
     clearTimeout(state.revealTimeout);
@@ -540,6 +568,15 @@ function renderScoreboard(scoreboard, lockedIds = state.latestLockedIds) {
     `;
     els.kbcScoreboard.appendChild(pill);
   });
+  if (els.kbcQuitBtn) {
+    const me = scoreboard.find((p) => p.id === state.playerId);
+    const safePrize = me?.safePrize || 0;
+    const safeLabel = formatRupeesSafe(safePrize);
+    const canQuit = Boolean(me && !me.eliminated && safePrize > 0);
+    els.kbcQuitBtn.disabled = !canQuit;
+    els.kbcQuitBtn.classList.toggle('ready', canQuit);
+    els.kbcQuitBtn.textContent = canQuit ? `🏃 Quit & Take ${safeLabel}` : '🔒 Safe Padav: ₹0';
+  }
 }
 
 function setClockDisplay(remainingMs, timeLimitMs) {
@@ -550,24 +587,36 @@ function setClockDisplay(remainingMs, timeLimitMs) {
   els.kbcClockArc.style.strokeDashoffset = String(dashOffset);
   els.kbcClockArc.classList.toggle('urgent', secLeft <= 5 && secLeft > 0);
   els.kbcTimerText.textContent = String(secLeft);
+  if (els.kbcCenterTimerNum) {
+    els.kbcCenterTimerNum.textContent = String(secLeft);
+  }
   return secLeft;
 }
 
-function startQuestionTimer(timeLimitMs, startedAt) {
+function startQuestionTimer(windowMs, startedAt, totalLimitMs = windowMs) {
   if (state.timerInterval) {
     clearInterval(state.timerInterval);
     state.timerInterval = null;
   }
+  if (state.kbcLockCheckInterval) {
+    clearInterval(state.kbcLockCheckInterval);
+    state.kbcLockCheckInterval = null;
+  }
   state.lastTickSec = null;
+  if (els.kbcCenterTimer) {
+    els.kbcCenterTimer.classList.remove('hidden', 'is-lock-wait', 'is-ll-pause');
+  }
 
   const update = () => {
     const elapsed = Date.now() - startedAt;
-    const remainingMs = Math.max(0, timeLimitMs - elapsed);
-    const secLeft = setClockDisplay(remainingMs, timeLimitMs);
+    const remainingMs = Math.max(0, windowMs - elapsed);
+    const secLeft = setClockDisplay(remainingMs, totalLimitMs);
 
     if (secLeft > 0 && secLeft !== state.lastTickSec) {
       state.lastTickSec = secLeft;
-      window.soundFX.playClockTick(secLeft);
+      if (window.soundFX.muted || !window.soundFX._activeLoopAudio) {
+        window.soundFX.playClockTick(secLeft);
+      }
     }
 
     if (remainingMs <= 0 && state.timerInterval) {
@@ -578,6 +627,42 @@ function startQuestionTimer(timeLimitMs, startedAt) {
 
   update();
   state.timerInterval = setInterval(update, 100);
+}
+
+function startLockCheckTimer(checkMs = 8000, startedAt = Date.now()) {
+  if (state.timerInterval) {
+    clearInterval(state.timerInterval);
+    state.timerInterval = null;
+  }
+  if (state.kbcLockCheckInterval) {
+    clearInterval(state.kbcLockCheckInterval);
+    state.kbcLockCheckInterval = null;
+  }
+  if (els.kbcCenterTimer) {
+    els.kbcCenterTimer.classList.remove('hidden');
+    els.kbcCenterTimer.classList.add('is-lock-wait');
+  }
+
+  const update = () => {
+    const elapsed = Date.now() - startedAt;
+    const remainingMs = Math.max(0, checkMs - elapsed);
+    const secLeft = Math.max(0, Math.ceil(remainingMs / 1000));
+    if (els.kbcCenterTimerNum) {
+      els.kbcCenterTimerNum.textContent = String(secLeft);
+    }
+    els.kbcTimerText.textContent = String(secLeft);
+    const frac = Math.max(0, Math.min(1, remainingMs / checkMs));
+    els.kbcClockArc.style.strokeDashoffset = String(CLOCK_CIRCUMFERENCE * (1 - frac));
+    els.kbcClockArc.classList.toggle('urgent', secLeft <= 3 && secLeft > 0);
+
+    if (remainingMs <= 0 && state.kbcLockCheckInterval) {
+      clearInterval(state.kbcLockCheckInterval);
+      state.kbcLockCheckInterval = null;
+    }
+  };
+
+  update();
+  state.kbcLockCheckInterval = setInterval(update, 100);
 }
 
 function renderReactionsBar() {
@@ -814,6 +899,106 @@ function launchConfetti() {
   requestAnimationFrame(tick);
 }
 
+function launchFirecrackers() {
+  const canvas = els.confettiCanvas;
+  const ctx = canvas.getContext('2d');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+
+  const palette = ['#fde047', '#fb7185', '#38bdf8', '#22c55e', '#f97316', '#e879f9', '#ffffff'];
+  const sparks = [];
+
+  const spawnBurst = (cx, cy) => {
+    const baseColor = palette[Math.floor(Math.random() * palette.length)];
+    for (let i = 0; i < 48; i++) {
+      const angle = (Math.PI * 2 * i) / 48 + (Math.random() - 0.5) * 0.14;
+      const speed = 2.4 + Math.random() * 6.4;
+      sparks.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        alpha: 1,
+        decay: 0.014 + Math.random() * 0.012,
+        radius: 2.2 + Math.random() * 2.8,
+        color: i % 3 === 0 ? '#ffffff' : baseColor,
+      });
+    }
+  };
+
+  for (let b = 0; b < 8; b++) {
+    setTimeout(() => {
+      const cx = canvas.width * (0.16 + Math.random() * 0.68);
+      const cy = canvas.height * (0.16 + Math.random() * 0.45);
+      spawnBurst(cx, cy);
+    }, b * 360);
+  }
+
+  let frame = 0;
+  function tick() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const s = sparks[i];
+      s.x += s.vx;
+      s.y += s.vy;
+      s.vy += 0.09; // gravity
+      s.vx *= 0.985;
+      s.alpha -= s.decay;
+      if (s.alpha <= 0) {
+        sparks.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, s.alpha);
+      ctx.fillStyle = s.color;
+      ctx.shadowBlur = 12;
+      ctx.shadowColor = s.color;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    frame++;
+    if (frame < 240 || sparks.length > 0) {
+      requestAnimationFrame(tick);
+    } else {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  }
+  requestAnimationFrame(tick);
+}
+
+function stopMoneyRain() {
+  if (els.moneyRainLayer) {
+    els.moneyRainLayer.innerHTML = '';
+    els.moneyRainLayer.classList.add('hidden');
+  }
+}
+
+function startMoneyRain() {
+  if (!els.moneyRainLayer) return;
+  stopMoneyRain();
+  els.moneyRainLayer.classList.remove('hidden');
+
+  const items = ['💵', '💸', '🪙', '₹500', '₹7 Cr', '₹2000'];
+  for (let i = 0; i < 60; i++) {
+    const el = document.createElement('div');
+    el.className = 'money-bill';
+    const token = items[i % items.length];
+    if (token.startsWith('₹')) {
+      el.innerHTML = `<span class="money-note-chip">${token}</span>`;
+    } else {
+      el.textContent = token;
+    }
+    el.style.left = `${2 + Math.random() * 92}%`;
+    el.style.setProperty('--dur', `${2.8 + Math.random() * 2.4}s`);
+    el.style.setProperty('--delay', `${(Math.random() * 2.6).toFixed(2)}s`);
+    el.style.setProperty('--drift', `${Math.round((Math.random() - 0.5) * 140)}px`);
+    el.style.setProperty('--spin', `${Math.round((Math.random() - 0.5) * 620)}deg`);
+    els.moneyRainLayer.appendChild(el);
+  }
+}
+
 function startTtTimer(timeLimitMs, startedAt) {
   if (state.ttTimerInterval) {
     clearInterval(state.ttTimerInterval);
@@ -1038,14 +1223,42 @@ function connectSocket() {
     }
   });
 
+  function renderLifelineButtons() {
+    const me = (state.latestScoreboard || []).find((p) => p.id === state.playerId);
+    const ll = (me && me.lifelines) || {};
+    const canUse = Boolean(state.clockRunning && state.myLockedOption === null && !(me && me.eliminated));
+    const map = [
+      { el: els.kbcLife5050, key: 'fiftyFifty' },
+      { el: els.kbcLifePhone, key: 'phoneFriend' },
+      { el: els.kbcLifeAudience, key: 'audiencePoll' },
+      { el: els.kbcLifeExpert, key: 'expert' },
+    ];
+    map.forEach(({ el, key }) => {
+      if (!el) return;
+      const used = Boolean(ll[key]);
+      el.classList.toggle('used', used);
+      el.disabled = used || !canUse;
+    });
+  }
+
   function renderClaimedOptions() {
     const claimed = state.claimedOptions || {};
     const me = (state.latestScoreboard || []).find((p) => p.id === state.playerId);
     const amEliminated = Boolean(me && me.eliminated);
     els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
       const idx = btn.dataset.optionIndex;
+      const numIdx = Number(idx);
+      const isHidden5050 = state.kbcHiddenOptions && state.kbcHiddenOptions.has(numIdx);
       const claimer = claimed[idx];
       const tagEl = btn.querySelector('.kbc-claimed-tag');
+
+      btn.classList.toggle('fifty-blank', Boolean(isHidden5050));
+      if (isHidden5050) {
+        btn.disabled = true;
+        if (tagEl) tagEl.classList.add('hidden');
+        return;
+      }
+
       if (claimer) {
         const isMine = claimer.playerId === state.playerId;
         btn.classList.toggle('locked-choice', isMine);
@@ -1070,14 +1283,17 @@ function connectSocket() {
     });
   }
 
-  // Phase 0: Speak "Agla sawaal [Prize] ke liye!" completely -> pause 2s -> emit kbc:ready_done
+  // Phase 0: On game start play kbc-win.mp3 intro bg; speak Pehla / Agla sawaal -> pause 2s -> emit kbc:ready_done
   socket.on('kbc:get_ready', (data) => {
     clearTimers();
+    window.soundFX.stopAllMp3();
     window.soundFX.stopSuspenseMusic();
     state.clockRunning = false;
     state.myLockedOption = null;
     state.latestLockedIds = new Set();
     state.claimedOptions = {};
+    state.kbcHiddenOptions = new Set();
+    state.kbcCurrentIsMilestone = Boolean(data.isMilestone);
     showScreen('kbc');
 
     const prizeLabel = formatRupeesSafe(data.prizeAmount, data.prizeLabel);
@@ -1086,7 +1302,8 @@ function connectSocket() {
     els.kbcRoundBadge.textContent = `Q ${data.roundNumber} / ${data.totalRounds}`;
     els.kbcPrizeBadge.textContent = prizeLabel;
     els.kbcCatBadge.textContent = (data.category || 'GK').toUpperCase();
-    els.kbcDiffBadge.textContent = (data.difficulty || 'EASY').toUpperCase();
+    els.kbcDiffBadge.textContent =
+      STUDENT_LEVEL_LABELS[String(data.difficulty || 'easy').toLowerCase()] || 'CLASS 6–10';
     setClockDisplay(1, 1);
     els.kbcTimerText.textContent = String(state.room?.gameSettings?.secondsPerQuestion || 15);
 
@@ -1124,15 +1341,22 @@ function connectSocket() {
     els.kbcStartClockNowBtn.classList.add('hidden');
 
     setHostSpeaking(true);
-    window.soundFX.playQuestionIntro();
+    if (isFirstQuestion) {
+      window.soundFX.playIntroWinBg();
+    } else {
+      window.soundFX.playPop();
+    }
+    renderScoreboard(data.scoreboard);
+    renderLifelineButtons();
+    if (els.kbcLifelinePanel) els.kbcLifelinePanel.classList.add('hidden');
+    if (els.kbcCenterTimer) els.kbcCenterTimer.classList.add('hidden');
+
     window.soundFX.speakSequence(
       [
         {
-          text: `${greetingHindi}${qLabelHi}, ${prizeLabel} के लिए! तैयार हो जाइए।`,
+          text: `${greetingHindi}${qLabelHi}, ${spokenPrize} के लिए! तैयार हो जाइए।`,
           hinglishText: `${greetingHinglish}${qLabelEn}, ${spokenPrize} ke liye! Taiyaar ho jaiye.`,
           lang: 'hi-IN',
-          semitones: -3.4,
-          speed: 1.18,
         },
       ],
       () => {
@@ -1141,18 +1365,23 @@ function connectSocket() {
           state.socket.emit('kbc:ready_done', { roundNumber: data.roundNumber });
         }
       },
-      { pauseAfterMs: 2000, mutedWaitMs: 2000, safetyMs: 11000 }
+      { pauseAfterMs: 550, mutedWaitMs: 1000, safetyMs: 14000 }
     );
   });
 
-  // Phase 1: Display question -> speak English THEN Hindi -> pause 2s -> emit kbc:start_clock
+  // Phase 1: Host reads question -> play kbc-question-intro.mp3 in background -> pause 2s -> emit kbc:start_clock
   socket.on('kbc:question', (data) => {
     clearTimers();
     state.clockRunning = false;
     state.myLockedOption = null;
     state.latestLockedIds = new Set();
     state.claimedOptions = {};
+    state.kbcHiddenOptions = new Set();
+    state.kbcCurrentIsMilestone = Boolean(data.isMilestone);
     showScreen('kbc');
+
+    // Play kbc-question-intro.mp3 in background while host reads the question
+    window.soundFX.playQuestionBg();
 
     const lang = data.language || 'both';
     const prizeLabel = formatRupeesSafe(data.prizeAmount, data.prizeLabel);
@@ -1160,25 +1389,39 @@ function connectSocket() {
     els.kbcRoundBadge.textContent = `Q ${data.roundNumber} / ${data.totalRounds}`;
     els.kbcPrizeBadge.textContent = prizeLabel;
     els.kbcCatBadge.textContent = (data.category || 'GK').toUpperCase();
-    els.kbcDiffBadge.textContent = (data.difficulty || 'EASY').toUpperCase();
+    els.kbcDiffBadge.textContent =
+      STUDENT_LEVEL_LABELS[String(data.difficulty || 'easy').toLowerCase()] || 'CLASS 6–10';
     setClockDisplay(1, 1);
-    els.kbcTimerText.textContent = String(Math.round(data.timeLimitMs / 1000));
+    const totalSecs = Math.round(data.timeLimitMs / 1000);
+    els.kbcTimerText.textContent = String(totalSecs);
+    if (els.kbcCenterTimer && els.kbcCenterTimerNum) {
+      els.kbcCenterTimerNum.textContent = String(totalSecs);
+      els.kbcCenterTimer.classList.remove('hidden', 'is-lock-wait');
+    }
 
     renderLadder(data.ladder, data.roundNumber);
     renderScoreboard(data.scoreboard);
+    renderLifelineButtons();
 
     els.kbcReadyPanel.classList.add('hidden');
     els.kbcResultPanel.classList.add('hidden');
     els.kbcQuestionPanel.classList.remove('hidden');
     els.kbcLockStatusBanner.classList.add('hidden');
+    if (els.kbcLifelinePanel) {
+      els.kbcLifelinePanel.classList.add('hidden');
+      els.kbcLifelinePanel.innerHTML = '';
+    }
+    const hasDistinctHi = Boolean(data.questionHi && data.questionHi !== data.question);
+
     els.kbcStartClockNowBtn.classList.toggle('hidden', !isHost());
-    els.kbcHostStatus.textContent =
-      '🎙️ Host sawaal padh rahe hain (English & Hindi)... Buttons unlock when 15s timer starts!';
+    els.kbcHostStatus.textContent = hasDistinctHi
+      ? '🎙️ Host sawaal padh rahe hain (English & Hindi)... Buttons unlock when 15s timer starts!'
+      : '🎙️ Host sawaal padh rahe hain... Buttons unlock when timer starts!';
 
     if (lang === 'hi') {
       els.kbcQuestionText.textContent = data.questionHi;
       els.kbcQuestionTextHi.textContent = '';
-    } else if (lang === 'en') {
+    } else if (lang === 'en' || !hasDistinctHi) {
       els.kbcQuestionText.textContent = data.question;
       els.kbcQuestionTextHi.textContent = '';
     } else {
@@ -1219,6 +1462,7 @@ function connectSocket() {
         state.socket.emit('kbc:answer', { optionIndex: idx }, (res) => {
           if (res && res.accepted) {
             state.myLockedOption = idx;
+            btn.classList.remove('ll-suggested');
             btn.classList.add('locked-choice');
             els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((b) => {
               b.disabled = true;
@@ -1226,17 +1470,18 @@ function connectSocket() {
             const sec = (res.responseTimeMs / 1000).toFixed(2);
             els.kbcHostStatus.textContent = `Option ${LETTERS[idx]} lock kiya jaaye! (${sec}s)`;
             els.kbcLockStatusBanner.textContent = res.soloImmediate
-              ? `🔒 Option ${LETTERS[idx]} lock kiya jaaye! (${sec}s) — Checking answer...`
+              ? `🔒 Option ${LETTERS[idx]} lock kiya jaaye! (${sec}s) — Waiting 8s for Computer Mahashay...`
               : `🔒 Option ${LETTERS[idx]} lock kiya jaaye! (${sec}s) — Timer khatam hone ka intezaar karein...`;
             els.kbcLockStatusBanner.classList.remove('hidden');
+            renderLifelineButtons();
             setHostSpeaking(true);
             window.soundFX.playLock();
-            window.soundFX.speak(`ऑप्शन ${LETTERS[idx]}, लॉक किया जाए!`, {
-              lang: 'hi-IN',
-              hinglishText: `Option ${LETTERS[idx]}, lock kiya jaaye!`,
-              semitones: -3.4,
-              speed: 1.18,
-            });
+            if (!res.soloImmediate) {
+              window.soundFX.speak(`ऑप्शन ${LETTERS[idx]}... लॉक किया जाए!`, {
+                lang: 'hi-IN',
+                hinglishText: `Option ${LETTERS[idx]}, lock kiya jaaye!`,
+              });
+            }
           } else if (res && res.reason) {
             showToast(res.reason, true);
           }
@@ -1245,36 +1490,28 @@ function connectSocket() {
       els.kbcOptionsGrid.appendChild(btn);
     });
 
-    // Speak English FIRST, then Hindi AFTER English, then pause 2s before starting 15s clock!
+    // Speak question (English + distinct Hindi if available) and immediately unlock options!
     const speechItems = [];
-    if (lang === 'hi') {
+    if (lang === 'hi' && hasDistinctHi) {
       speechItems.push({
         text: data.questionHi,
         hinglishText: data.questionHinglish,
         lang: 'hi-IN',
-        semitones: -3.4,
-        speed: 1.16,
       });
-    } else if (lang === 'en') {
+    } else if (lang === 'en' || !hasDistinctHi) {
       speechItems.push({
         text: data.question,
         lang: 'en-IN',
-        semitones: -3.4,
-        speed: 1.16,
       });
     } else {
       speechItems.push({
         text: data.question,
         lang: 'en-IN',
-        semitones: -3.4,
-        speed: 1.16,
       });
       speechItems.push({
         text: data.questionHi,
         hinglishText: data.questionHinglish,
         lang: 'hi-IN',
-        semitones: -3.4,
-        speed: 1.16,
       });
     }
 
@@ -1287,11 +1524,11 @@ function connectSocket() {
           state.socket.emit('kbc:start_clock', { roundNumber: data.roundNumber });
         }
       },
-      { pauseAfterMs: 2000, mutedWaitMs: 2000, safetyMs: 25000 }
+      { pauseAfterMs: 0, mutedWaitMs: 1000, safetyMs: 26000 }
     );
   });
 
-  // Phase 2: 2s pause after narration done -> 15s clock begins & A/B/C/D unlock for active players!
+  // Phase 2: Clock begins -> loop the clock track and announce yellow Padav milestones with the female TTS voice.
   socket.on('kbc:clock_start', (data) => {
     const me = (state.latestScoreboard || []).find((p) => p.id === state.playerId);
     const amEliminated = Boolean(me && me.eliminated);
@@ -1300,12 +1537,21 @@ function connectSocket() {
     els.kbcStartClockNowBtn.classList.add('hidden');
     els.kbcHostStatus.textContent = amEliminated
       ? '❌ You were eliminated! Watching remaining players...'
-      : '⏱️ Samay shuru hota hai ab! Click your answer now!';
+      : state.kbcCurrentIsMilestone
+      ? '💎 Safe Padav Milestone! Bahut dhyan se kheliye — click your answer!'
+      : '⏱️ Samay shuru hota hai ab! Click your answer or use a Lifeline!';
     els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
       btn.disabled = amEliminated;
     });
     renderClaimedOptions();
-    window.soundFX.startSuspenseMusic();
+    renderLifelineButtons();
+    window.soundFX.stopMp3Clip();
+    if (state.kbcCurrentIsMilestone) {
+      window.soundFX.startTikTikLoop({ volume: 0.36 });
+      window.soundFX.playCautionMp3();
+    } else {
+      window.soundFX.startTikTikLoop({ volume: 0.78 });
+    }
     startQuestionTimer(data.timeLimitMs, data.startedAt);
   });
 
@@ -1316,252 +1562,569 @@ function connectSocket() {
       renderClaimedOptions();
     }
     renderScoreboard(state.latestScoreboard, state.latestLockedIds);
+    if (data.playerId === state.playerId) {
+      renderLifelineButtons();
+    }
     if (data.soloImmediate) {
       state.clockRunning = false;
       if (state.timerInterval) {
         clearInterval(state.timerInterval);
         state.timerInterval = null;
       }
-      window.soundFX.stopSuspenseMusic();
+      window.soundFX.stopTikTikLoop();
     }
   });
 
-  // Phase 3: Ask Computer Mahashay -> reveal Green/Red -> speak Sahi/Galat jawaab -> pause 2s -> emit result_done
-  socket.on('kbc:round_result', (data) => {
+  // Phase 2.2: Any Lifeline pauses clock + audio for 5s, animates blinking/shuffling/poll graph, then resumes!
+  socket.on('kbc:lifeline_pause', (data) => {
+    if (state.timerInterval) {
+      clearInterval(state.timerInterval);
+      state.timerInterval = null;
+    }
+    if (state.kbcLifelineAnimInterval) {
+      clearInterval(state.kbcLifelineAnimInterval);
+      state.kbcLifelineAnimInterval = null;
+    }
+    state.clockRunning = false;
+    window.soundFX.pauseClockAudio();
+
+    if (data.scoreboard) renderScoreboard(data.scoreboard, state.latestLockedIds);
+    setClockDisplay(data.remainingMs, data.totalMs || data.remainingMs || 15000);
+    if (els.kbcCenterTimer) {
+      els.kbcCenterTimer.classList.remove('hidden', 'is-lock-wait');
+      els.kbcCenterTimer.classList.add('is-ll-pause');
+    }
+
+    const isShuffle = data.type === 'fiftyFifty';
+    els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
+      btn.disabled = true;
+      if (!btn.classList.contains('fifty-blank')) {
+        btn.classList.add(isShuffle ? 'll-shuffling' : 'll-blinking');
+      }
+    });
+    renderLifelineButtons();
+
+    const startedAt = data.startedAt || Date.now();
+    const pauseMs = data.pauseMs || 5000;
+    const labelMap = {
+      fiftyFifty: '⚡ 50:50 — Shuffling & clearing 2 wrong answers',
+      phoneFriend: '📞 Phone a Friend — Ringing friend',
+      expert: '🎓 Expert Advice — Consulting expert',
+      audiencePoll: '👥 Audience Poll — Live voting in progress',
+    };
+    els.kbcHostStatus.textContent = `⏸️ Timer paused (5s): ${labelMap[data.type] || 'Lifeline'}...`;
+
+    const renderHoldFrame = () => {
+      const remSec = Math.max(0, Math.ceil((pauseMs - (Date.now() - startedAt)) / 1000));
+      if (data.type === 'audiencePoll') {
+        const randBars = LETTERS.map((ltr, idx) => {
+          const blank = state.kbcHiddenOptions && state.kbcHiddenOptions.has(idx);
+          const h = blank ? 0 : 18 + Math.floor(Math.random() * 68);
+          return `
+            <div class="kbc-poll-col">
+              <span class="kbc-poll-pct">${blank ? '0%' : '...'}</span>
+              <div class="kbc-poll-bar" style="height:${Math.max(8, h)}%"></div>
+              <span class="kbc-poll-letter">${ltr}</span>
+            </div>
+          `;
+        }).join('');
+        els.kbcLifelinePanel.innerHTML = `
+          <div class="kbc-ll-title">👥 Audience Poll — Live Graph Animation (${remSec}s)</div>
+          <div class="kbc-poll-grid">${randBars}</div>
+        `;
+      } else {
+        els.kbcLifelinePanel.innerHTML = `
+          <div class="kbc-ll-title">${labelMap[data.type] || 'Lifeline'} (${remSec}s)</div>
+          <div class="kbc-ll-body">Timer paused! Watching options... you will select the answer once timer resumes.</div>
+        `;
+      }
+      els.kbcLifelinePanel.classList.remove('hidden');
+    };
+
+    renderHoldFrame();
+    state.kbcLifelineAnimInterval = setInterval(renderHoldFrame, 190);
+  });
+
+  socket.on('kbc:lifeline_resume', (data) => {
+    if (state.kbcLifelineAnimInterval) {
+      clearInterval(state.kbcLifelineAnimInterval);
+      state.kbcLifelineAnimInterval = null;
+    }
+    els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
+      btn.classList.remove('ll-blinking', 'll-shuffling', 'll-suggested');
+    });
+    if (els.kbcCenterTimer) {
+      els.kbcCenterTimer.classList.remove('is-ll-pause');
+    }
+
+    if (data.scoreboard) renderScoreboard(data.scoreboard, state.latestLockedIds);
+    const me = (state.latestScoreboard || []).find((p) => p.id === state.playerId);
+    const amEliminated = Boolean(me && me.eliminated);
+    state.clockRunning = !amEliminated && state.myLockedOption === null;
+
+    const highlightSuggestedBtn = (idx) => {
+      const targetBtn = els.kbcOptionsGrid.querySelector(
+        `.kbc-option-btn[data-option-index="${idx}"]`
+      );
+      if (targetBtn && !targetBtn.classList.contains('fifty-blank')) {
+        targetBtn.classList.add('ll-suggested');
+      }
+    };
+
+    const buildSpotlightHtml = (idx, optEn, optHi, extraSuffix = '') => {
+      const lang = state.room?.gameSettings?.language || 'both';
+      const primary = lang === 'hi' && optHi ? optHi : optEn || optHi || '';
+      const secondary =
+        lang === 'both' && optHi && optEn && optHi !== optEn
+          ? `<span class="kbc-ll-answer-sub">${escapeHtml(optHi)}</span>`
+          : '';
+      return `
+        <div class="kbc-ll-answer-spotlight">
+          <span>${LETTERS[idx]}: ${escapeHtml(primary)}${escapeHtml(extraSuffix)}</span>
+          ${secondary}
+        </div>
+      `;
+    };
+
+    const res = data.result;
+    if (data.playerId === state.playerId && res) {
+      window.soundFX.playLock();
+      if (data.type === 'fiftyFifty') {
+        state.kbcHiddenOptions = new Set(res.removedIndices || []);
+        els.kbcLifelinePanel.innerHTML = `
+          <div class="kbc-ll-title">⚡ 50:50 Complete — Select Your Answer</div>
+          <div class="kbc-ll-body">Only 2 options remain!</div>
+        `;
+        els.kbcLifelinePanel.classList.remove('hidden');
+      } else if (data.type === 'phoneFriend') {
+        highlightSuggestedBtn(res.correctIndex);
+        els.kbcLifelinePanel.innerHTML = `
+          <div class="kbc-ll-title">📞 Phone a Friend Suggested Answer</div>
+          ${buildSpotlightHtml(res.correctIndex, res.correctOption, res.correctOptionHi)}
+        `;
+        els.kbcLifelinePanel.classList.remove('hidden');
+      } else if (data.type === 'expert') {
+        highlightSuggestedBtn(res.correctIndex);
+        els.kbcLifelinePanel.innerHTML = `
+          <div class="kbc-ll-title">🎓 Expert Suggested Answer</div>
+          ${buildSpotlightHtml(res.correctIndex, res.correctOption, res.correctOptionHi)}
+        `;
+        els.kbcLifelinePanel.classList.remove('hidden');
+      } else if (data.type === 'audiencePoll') {
+        const votes = res.votes || [0, 0, 0, 0];
+        const topIdx = res.correctIndex;
+        highlightSuggestedBtn(topIdx);
+        const topBtn = els.kbcOptionsGrid.querySelector(
+          `.kbc-option-btn[data-option-index="${topIdx}"]`
+        );
+        const topTextEn =
+          res.correctOption ||
+          topBtn?.querySelector('.kbc-opt-texts span:first-child')?.textContent ||
+          '';
+        const topTextHi =
+          res.correctOptionHi || topBtn?.querySelector('.kbc-opt-hi')?.textContent || '';
+        const barsHtml = votes
+          .map(
+            (pct, idx) => `
+            <div class="kbc-poll-col ${idx === topIdx ? 'is-top' : ''}">
+              <span class="kbc-poll-pct">${pct}%</span>
+              <div class="kbc-poll-bar ${idx === topIdx ? 'is-top' : ''}" style="height:${Math.max(
+                8,
+                pct
+              )}%"></div>
+              <span class="kbc-poll-letter">${LETTERS[idx]}</span>
+            </div>
+          `
+          )
+          .join('');
+        els.kbcLifelinePanel.innerHTML = `
+          <div class="kbc-ll-title">👥 Audience Poll Suggested Answer</div>
+          ${buildSpotlightHtml(topIdx, topTextEn, topTextHi, ` (${votes[topIdx]}%)`)}
+          <div class="kbc-poll-grid">${barsHtml}</div>
+        `;
+        els.kbcLifelinePanel.classList.remove('hidden');
+      }
+    }
+
+    renderClaimedOptions();
+    renderLifelineButtons();
+    els.kbcHostStatus.textContent = '⏱️ Timer resumed! Tap & lock your answer!';
+    window.soundFX.resumeClockAudio({ isMilestone: state.kbcCurrentIsMilestone });
+    startQuestionTimer(data.remainingMs, data.resumedAt || Date.now(), data.totalMs || data.remainingMs);
+  });
+
+  socket.on('kbc:player_quit', (data) => {
+    if (data.scoreboard) renderScoreboard(data.scoreboard, state.latestLockedIds);
+    showToast(`${data.avatar} ${data.name} quit safely with ${data.safePrizeLabel}!`);
+    renderClaimedOptions();
+    renderLifelineButtons();
+  });
+
+  // Phase 2.5: Once answer is locked -> play kbc-suspense.mp3 in background & wait 8s with center countdown between options!
+  socket.on('kbc:lock_check', (data) => {
+    state.clockRunning = false;
+    if (state.timerInterval) {
+      clearInterval(state.timerInterval);
+      state.timerInterval = null;
+    }
+    els.kbcStartClockNowBtn.classList.add('hidden');
+    els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
+      btn.disabled = true;
+      btn.classList.remove('ll-suggested');
+    });
+    if (data.claimedOptions) {
+      state.claimedOptions = data.claimedOptions;
+      renderClaimedOptions();
+    }
+    renderLifelineButtons();
+    setHostSpeaking(true);
+    els.kbcHostStatus.textContent =
+      '🖥️ Answer Locked! Computer Mahashay checking answer... (8s)';
+    els.kbcLockStatusBanner.textContent =
+      '⏳ Answer Locked! Checking with Computer Mahashay... (8s)';
+    els.kbcLockStatusBanner.classList.remove('hidden');
+
+    window.soundFX.playLockSuspenseSequence();
+    startLockCheckTimer(data.checkMs || 8000, data.startedAt || Date.now());
+  });
+
+  // Phase 2.6: ₹7 Crore Final Question Drama (no 8s waiting timer!)
+  socket.on('kbc:jackpot_finale', (data) => {
     clearTimers();
     state.clockRunning = false;
+    els.kbcStartClockNowBtn.classList.add('hidden');
+    if (els.kbcCenterTimer) {
+      els.kbcCenterTimer.classList.add('hidden');
+      els.kbcCenterTimer.classList.remove('is-lock-wait', 'is-ll-pause');
+    }
+    els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
+      btn.disabled = true;
+      btn.classList.remove('ll-suggested');
+    });
+    if (data.claimedOptions) {
+      state.claimedOptions = data.claimedOptions;
+      renderClaimedOptions();
+    }
+    renderLifelineButtons();
+    setHostSpeaking(true);
+
+    const ansText =
+      (state.room?.gameSettings?.language || 'both') === 'hi'
+        ? data.correctOptionHi
+        : data.correctOption;
+
+    if (data.isWinner) {
+      els.kbcHostStatus.textContent = '💎 ₹7 CRORE FINAL LOCK! Listen closely...';
+      els.kbcLockStatusBanner.textContent = '🔒 Answer Locked for ₹7 Crore! Checking result...';
+      els.kbcLockStatusBanner.classList.remove('hidden');
+
+      window.soundFX.playJackpotWinnerFinale({
+        onRevealFiveSecLeft: () => {
+          els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
+            const idx = Number(btn.dataset.optionIndex);
+            btn.classList.remove('locked-choice', 'claimed-other');
+            if (idx === data.correctIndex) btn.classList.add('correct');
+          });
+          els.kbcResultPanel.classList.remove('hidden');
+          els.kbcLockStatusBanner.classList.add('hidden');
+          els.kbcResultEmoji.textContent = '👑';
+          els.kbcHostStatus.textContent = `👑 SAAT CRORE!! Option ${LETTERS[data.correctIndex]} — ${ansText}! यह राशि आपके खाते में भेज दी जाएगी!`;
+          els.kbcResultHeadline.textContent = '👑 SAAT CRORE!! ₹7 Crore Jackpot Winner!! यह राशि आपके खाते में भेज दी जाएगी! 🎉';
+          els.kbcCorrectAnswerLine.textContent = `Sahi Jawaab: Option ${LETTERS[data.correctIndex]} — ${ansText}`;
+          launchFirecrackers();
+          startMoneyRain();
+        },
+        onEnded: () => {
+          setHostSpeaking(false);
+          if (isHost()) {
+            state.socket.emit('kbc:jackpot_done', { roundNumber: data.roundNumber });
+          }
+        },
+      });
+    } else {
+      // Wrong option on 7 Crore: play the female TTS result cue, then reveal the correct answer.
+      els.kbcHostStatus.textContent = '🎙️ Listening to ₹7 Crore final result...';
+      els.kbcLockStatusBanner.classList.add('hidden');
+
+      window.soundFX.playJackpotLoserFinale({
+        onEnded: () => {
+          els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
+            const idx = Number(btn.dataset.optionIndex);
+            btn.classList.remove('locked-choice', 'claimed-other');
+            if (idx === data.correctIndex) btn.classList.add('correct');
+            else if (state.myLockedOption === idx) btn.classList.add('wrong');
+          });
+          els.kbcResultPanel.classList.remove('hidden');
+          els.kbcResultEmoji.textContent = '🌟';
+          els.kbcHostStatus.textContent = `Best Wishes! Sahi jawaab Option ${LETTERS[data.correctIndex]} (${ansText}) tha — Next baar phir aaiye!`;
+          els.kbcResultHeadline.textContent = '🌟 Best Wishes! Bahut Accha Khela — Keep Shining!';
+          els.kbcCorrectAnswerLine.textContent = `Sahi Jawaab: Option ${LETTERS[data.correctIndex]} — ${ansText}`;
+          setHostSpeaking(false);
+          state.revealTimeout = setTimeout(() => {
+            if (isHost()) {
+              state.socket.emit('kbc:jackpot_done', { roundNumber: data.roundNumber });
+            }
+          }, 2200);
+        },
+      });
+    }
+  });
+
+  // Phase 3: Check completed -> reveal Green/Red (or finalize after jackpot finale) -> emit result_done
+  socket.on('kbc:round_result', (data) => {
+    clearTimers();
+    if (!data.afterJackpotFinale) {
+      window.soundFX.stopAllMp3();
+    }
+    state.clockRunning = false;
+    if (els.kbcCenterTimer) {
+      els.kbcCenterTimer.classList.remove('is-lock-wait');
+    }
     setClockDisplay(0, 1);
 
     els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
       btn.disabled = true;
+      btn.classList.remove('ll-suggested');
     });
-
-    const isSoloLocked = data.endedReason === 'solo_locked';
-    const checkPromptEn = isSoloLocked
-      ? 'Computer mahashay, batayein iska sahi jawaab kya hai?'
-      : 'Samay samapt! Computer mahashay, batayein iska sahi jawaab kya hai?';
-    const checkPromptHi = isSoloLocked
-      ? 'कंप्यूटर महाशय, बताइए इसका सही जवाब क्या है?'
-      : 'समय समाप्त! कंप्यूटर महाशय, बताइए इसका सही जवाब क्या है?';
+    renderLifelineButtons();
 
     els.kbcQuestionPanel.classList.remove('hidden');
     els.kbcResultPanel.classList.remove('hidden');
     els.kbcStartClockNowBtn.classList.add('hidden');
     els.kbcLockStatusBanner.classList.add('hidden');
-    els.kbcHostStatus.textContent = checkPromptEn;
-    els.kbcResultEmoji.textContent = '🖥️';
-    els.kbcResultHeadline.textContent = 'Computer mahashay, batayein iska sahi jawaab kya hai?';
-    els.kbcCorrectAnswerLine.textContent = 'Checking locked option...';
     els.kbcRoundBreakdown.innerHTML = '';
     els.kbcFunFact.textContent = '';
-    els.kbcNextBtn.classList.add('hidden');
+
+    renderScoreboard(data.scoreboard, new Set());
+    const lang = data.language || 'both';
+    const prizeLabel = formatRupeesSafe(data.prizeAmount, data.prizeLabel);
+    const myEntry = (data.scoreboard || []).find((p) => p.id === state.playerId);
+    const myWonPrizeLabel = (myEntry && myEntry.prizeLabel) || '₹0';
+    const spokenMyWon = window.soundFX.prizeToSpeech(myEntry?.score || 0, myWonPrizeLabel);
+    const ansText =
+      lang === 'hi'
+        ? data.correctOptionHi
+        : lang === 'en' || data.correctOption === data.correctOptionHi
+        ? data.correctOption
+        : `${data.correctOption} (${data.correctOptionHi})`;
+
+    // Reveal Green/Red directly on A/B/C/D boxes (keep claimed tags visible)
+    els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
+      const idx = Number(btn.dataset.optionIndex);
+      btn.classList.remove('locked-choice', 'claimed-other');
+      if (idx === data.correctIndex) {
+        btn.classList.add('correct');
+      } else if (state.myLockedOption === idx) {
+        btn.classList.add('wrong');
+      }
+    });
+
+    els.kbcCorrectAnswerLine.textContent = `Sahi Jawaab: Option ${LETTERS[data.correctIndex]} — ${ansText}`;
+
+    const isMultiplayer = (data.scoreboard || []).length > 1;
+    const iLocked = state.myLockedOption !== null;
+    const iWasCorrect = iLocked && state.myLockedOption === data.correctIndex;
+    let revealSpeechItem = null;
+
+    const myDisplayJi = withJi(myEntry?.name || getPlayerName());
+    const myDisplayJiHi = withJiHi(myEntry?.name || getPlayerName());
+
+    if (!isMultiplayer && (!iLocked || !iWasCorrect)) {
+      els.kbcResultEmoji.textContent = iLocked ? '📚' : '⏰';
+      const lossHeadlinePrefix = iLocked ? 'Galat Jawaab' : 'Samay Samapt! Koi jawaab nahi diya';
+      const safeTransferHi = myEntry && myEntry.score > 0 ? ' यह राशि आपके खाते में भेज दी जाएगी!' : '';
+      const safeTransferEn = myEntry && myEntry.score > 0 ? ' Yeh raashi aapke khaate mein bhej di jaayegi!' : '';
+      els.kbcHostStatus.textContent = `${lossHeadlinePrefix}, ${myDisplayJi}! Safe Prize: ${myWonPrizeLabel}${safeTransferHi} — Next baar aaiye aur padhai karke!`;
+      els.kbcResultHeadline.textContent = `${lossHeadlinePrefix}, ${myDisplayJi}! Safe Prize: ${myWonPrizeLabel}!${safeTransferHi} Best Wishes!`;
+      if (!data.afterJackpotFinale) {
+        window.soundFX.playWrong();
+      }
+      revealSpeechItem = {
+        text: iLocked
+          ? `गलत जवाब, ${myDisplayJiHi}! ... आप यह खेल हार गए हैं। आपकी सुरक्षित जीती राशि है ${spokenMyWon}।${safeTransferHi} ... नेक्स्ट बार आइए और पढ़ाई करके!`
+          : `समय समाप्त, ${myDisplayJiHi}! ... आपने समय पर कोई जवाब नहीं दिया। आपकी सुरक्षित जीती राशि है ${spokenMyWon}।${safeTransferHi} ... नेक्स्ट बार आइए और पढ़ाई करके!`,
+        hinglishText: iLocked
+          ? `Galat jawaab, ${myDisplayJi}! Aap haar gaye hain. Aapki surakshit rashi hai ${spokenMyWon}.${safeTransferEn} Next baar aaiye aur padhai karke!`
+          : `Samay samapt, ${myDisplayJi}! Aapne koi jawaab nahi diya. Aapki surakshit rashi hai ${spokenMyWon}.${safeTransferEn} Next baar aaiye aur padhai karke!`,
+        lang: 'hi-IN',
+      };
+    } else if (data.winner) {
+      const sec = (data.winner.responseTimeMs / 1000).toFixed(2);
+      const isMe = data.winner.id === state.playerId;
+      const winnerJi = withJi(data.winner.name);
+      const winnerJiHi = withJiHi(data.winner.name);
+      const spokenWon = window.soundFX.prizeToSpeech(data.winner.prizeWon, data.winner.prizeWonLabel);
+      els.kbcResultEmoji.textContent = isMe ? '🥳' : data.winner.avatar;
+      els.kbcHostStatus.textContent = `Sahi Jawaab! Wah! Adbhut! ${winnerJi}! Aapne ${data.winner.prizeWonLabel} ki raashi jeeti! यह राशि आपके खाते में भेज दी जाएगी!`;
+      els.kbcResultHeadline.textContent = `SAHI JAWAAB! ${winnerJi} won ${data.winner.prizeWonLabel} in ${sec}s! यह राशि आपके खाते में भेज दी जाएगी! 🎉`;
+
+      if (!data.afterJackpotFinale) {
+        if (iLocked && !iWasCorrect) {
+          window.soundFX.playWrong();
+        } else {
+          window.soundFX.playWinMp3();
+        }
+        if (isMe) launchConfetti();
+      }
+      revealSpeechItem = {
+        text: `सही जवाब! ... वाह, अद्भुत! ${winnerJiHi}! आपने ${spokenWon} की राशि जीती! यह राशि आपके खाते में भेज दी जाएगी!`,
+        hinglishText: `Sahi jawaab! Wah! Adbhut! ${winnerJi}! Aapne ${spokenWon} ki raashi jeeti! Yeh raashi aapke khaate mein bhej di jaayegi!`,
+        lang: 'hi-IN',
+      };
+    } else if (isMultiplayer && iLocked && !iWasCorrect) {
+      els.kbcResultEmoji.textContent = '💪';
+      els.kbcHostStatus.textContent = `Galat jawaab, ${myDisplayJi}! Keep playing — agla sawaal aa raha hai!`;
+      els.kbcResultHeadline.textContent = `Galat Jawaab, ${myDisplayJi}! Sahi jawaab hai Option ${LETTERS[data.correctIndex]} — Agle sawaal par jeetein! 💪`;
+      window.soundFX.playWrong();
+      revealSpeechItem = {
+        text: `गलत जवाब, ${myDisplayJiHi}! ... कोई बात नहीं, आप आगे भी खेल सकते हैं! सही जवाब है ऑप्शन ${LETTERS[data.correctIndex]}... ${data.correctOptionHi || data.correctOption}.`,
+        hinglishText: `Galat jawaab, ${myDisplayJi}! Koi baat nahi, aap aage bhi khel sakte hain! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}, ${data.correctOption}.`,
+        lang: 'hi-IN',
+      };
+    } else {
+      els.kbcResultEmoji.textContent = '⏰';
+      els.kbcHostStatus.textContent = `Samay samapt! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}!`;
+      els.kbcResultHeadline.textContent = `Samay Samapt! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}.`;
+      window.soundFX.playWrong();
+      revealSpeechItem = {
+        text: `समय समाप्त! ... सही जवाब है ऑप्शन ${LETTERS[data.correctIndex]}... ${data.correctOptionHi || data.correctOption}.`,
+        hinglishText: `Samay samapt! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}, ${data.correctOption}.`,
+        lang: 'hi-IN',
+      };
+    }
+
+    els.kbcRoundBreakdown.innerHTML = '';
+    (data.roundSubmissions || []).forEach((sub) => {
+      const item = document.createElement('div');
+      const cls = sub.isWinner ? 'winner' : sub.isCorrect ? 'right' : 'wrong';
+      item.className = `breakdown-item ${cls}`;
+
+      const pickedText =
+        sub.optionIndex !== null
+          ? `Option ${LETTERS[sub.optionIndex]} in ${(sub.responseTimeMs / 1000).toFixed(2)}s`
+          : 'No answer';
+      const statusBadge = sub.isWinner
+        ? `<span class="badge badge-gold">🏆 +${prizeLabel}</span>`
+        : sub.isCorrect
+        ? '<span class="badge badge-green">✔ Sahi (Slower)</span>'
+        : isMultiplayer
+        ? `<span class="badge badge-purple">❌ Wrong (Active • ${sub.finalPrizeLabel || '₹0'})</span>`
+        : `<span class="badge badge-purple">❌ Lost (Kept ${sub.finalPrizeLabel || '₹0'})</span>`;
+
+      item.innerHTML = `
+        <div>
+          <strong>${sub.avatar} ${escapeHtml(sub.name)}</strong>
+          <div class="muted" style="font-size:0.82rem">${pickedText}</div>
+        </div>
+        ${statusBadge}
+      `;
+      els.kbcRoundBreakdown.appendChild(item);
+    });
+
+    const factText =
+      lang === 'hi'
+        ? data.funFactHi
+        : lang === 'en'
+        ? data.funFact
+        : `${data.funFact} | ${data.funFactHi}`;
+    els.kbcFunFact.textContent = `💡 ${factText}`;
+    els.kbcNextBtn.classList.toggle('hidden', !isHost());
+
+    if (data.afterJackpotFinale) {
+      setHostSpeaking(false);
+      state.revealTimeout = setTimeout(() => {
+        if (isHost()) {
+          state.socket.emit('kbc:result_done', { roundNumber: data.roundNumber });
+        }
+      }, 1200);
+      return;
+    }
 
     setHostSpeaking(true);
-    window.soundFX.playDrumroll();
-
-    window.soundFX.speakSequence(
-      [
-        {
-          text: checkPromptHi,
-          hinglishText: checkPromptEn,
-          lang: 'hi-IN',
-          semitones: -3.4,
-          speed: 1.18,
+    const speakDelay = data.winner && !iWasCorrect ? 200 : data.winner ? 650 : 150;
+    state.revealTimeout = setTimeout(() => {
+      window.soundFX.speakSequence(
+        [revealSpeechItem],
+        () => {
+          setHostSpeaking(false);
+          if (isHost()) {
+            state.socket.emit('kbc:result_done', { roundNumber: data.roundNumber });
+          }
         },
-      ],
-      () => {
-        renderScoreboard(data.scoreboard, new Set());
-        const lang = data.language || 'both';
-        const prizeLabel = formatRupeesSafe(data.prizeAmount, data.prizeLabel);
-        const myEntry = (data.scoreboard || []).find((p) => p.id === state.playerId);
-        const myWonPrizeLabel = (myEntry && myEntry.prizeLabel) || '₹0';
-        const spokenMyWon = window.soundFX.prizeToSpeech(myEntry?.score || 0, myWonPrizeLabel);
-        const ansText =
-          lang === 'hi'
-            ? data.correctOptionHi
-            : lang === 'en' || data.correctOption === data.correctOptionHi
-            ? data.correctOption
-            : `${data.correctOption} (${data.correctOptionHi})`;
-
-        // Reveal Green/Red directly on A/B/C/D boxes (keep claimed tags visible)
-        els.kbcOptionsGrid.querySelectorAll('.kbc-option-btn').forEach((btn) => {
-          const idx = Number(btn.dataset.optionIndex);
-          btn.classList.remove('locked-choice', 'claimed-other');
-          if (idx === data.correctIndex) {
-            btn.classList.add('correct');
-          } else if (state.myLockedOption === idx) {
-            btn.classList.add('wrong');
-          }
-        });
-
-        els.kbcCorrectAnswerLine.textContent = `Sahi Jawaab: Option ${LETTERS[data.correctIndex]} — ${ansText}`;
-
-        const isMultiplayer = (data.scoreboard || []).length > 1;
-        const iLocked = state.myLockedOption !== null;
-        const iWasCorrect = iLocked && state.myLockedOption === data.correctIndex;
-        let revealSpeechItem = null;
-
-        const myDisplayJi = withJi(myEntry?.name || getPlayerName());
-        const myDisplayJiHi = withJiHi(myEntry?.name || getPlayerName());
-
-        if (!isMultiplayer && iLocked && !iWasCorrect) {
-          els.kbcResultEmoji.textContent = '📚';
-          els.kbcHostStatus.textContent = `Galat jawaab, ${myDisplayJi}! Safe Prize: ${myWonPrizeLabel} — Next baar aaiye aur padhai karke!`;
-          els.kbcResultHeadline.textContent = `Galat Jawaab, ${myDisplayJi}! Safe Prize: ${myWonPrizeLabel}! Next baar aaiye aur padhai karke! 📚`;
-          window.soundFX.playWrong();
-          revealSpeechItem = {
-            text: `गलत जवाब, ${myDisplayJiHi}! आप यह खेल हार गए हैं। आपकी सुरक्षित जीती राशि है ${spokenMyWon}। नेक्स्ट बार आइए और पढ़ाई करके!`,
-            hinglishText: `Galat jawaab, ${myDisplayJi}! Aap haar gaye hain. Aapki surakshit rashi hai ${spokenMyWon}. Next baar aaiye aur padhai karke!`,
-            lang: 'hi-IN',
-            semitones: -3.6,
-            speed: 1.15,
-          };
-        } else if (data.winner) {
-          const sec = (data.winner.responseTimeMs / 1000).toFixed(2);
-          const isMe = data.winner.id === state.playerId;
-          const winnerJi = withJi(data.winner.name);
-          const winnerJiHi = withJiHi(data.winner.name);
-          const spokenWon = window.soundFX.prizeToSpeech(data.winner.prizeWon, data.winner.prizeWonLabel);
-          els.kbcResultEmoji.textContent = isMe ? '🥳' : data.winner.avatar;
-          els.kbcHostStatus.textContent = `Sahi Jawaab! Wah! Adbhut! ${winnerJi} ne jeete ${data.winner.prizeWonLabel}!`;
-          els.kbcResultHeadline.textContent = `SAHI JAWAAB! ${winnerJi} won ${data.winner.prizeWonLabel} in ${sec}s! 🎉`;
-
-          if (iLocked && !iWasCorrect) {
-            window.soundFX.playWrong();
-          } else {
-            window.soundFX.playCorrect();
-          }
-          if (isMe) launchConfetti();
-          revealSpeechItem = {
-            text: `सही जवाब! वाह! अद्भुत! ${winnerJiHi} ने जीते ${spokenWon}!`,
-            hinglishText: `Sahi jawaab! Wah! Adbhut! ${winnerJi} ne jeete ${spokenWon}!`,
-            lang: 'hi-IN',
-            semitones: -2.6,
-            speed: 1.18,
-          };
-        } else if (isMultiplayer && iLocked && !iWasCorrect) {
-          els.kbcResultEmoji.textContent = '💪';
-          els.kbcHostStatus.textContent = `Galat jawaab, ${myDisplayJi}! Keep playing — agla sawaal aa raha hai!`;
-          els.kbcResultHeadline.textContent = `Galat Jawaab, ${myDisplayJi}! Sahi jawaab hai Option ${LETTERS[data.correctIndex]} — Agle sawaal par jeetein! 💪`;
-          window.soundFX.playWrong();
-          revealSpeechItem = {
-            text: `गलत जवाब, ${myDisplayJiHi}! कोई बात नहीं, आप आगे भी खेल सकते हैं! सही जवाब है ऑप्शन ${LETTERS[data.correctIndex]}, ${data.correctOptionHi || data.correctOption}.`,
-            hinglishText: `Galat jawaab, ${myDisplayJi}! Koi baat nahi, aap aage bhi khel sakte hain! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}, ${data.correctOption}.`,
-            lang: 'hi-IN',
-            semitones: -3.4,
-            speed: 1.16,
-          };
-        } else {
-          els.kbcResultEmoji.textContent = '⏰';
-          els.kbcHostStatus.textContent = `Samay samapt! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}!`;
-          els.kbcResultHeadline.textContent = `Samay Samapt! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}.`;
-          window.soundFX.playWrong();
-          revealSpeechItem = {
-            text: `समय समाप्त! सही जवाब है ऑप्शन ${LETTERS[data.correctIndex]}, ${data.correctOptionHi || data.correctOption}.`,
-            hinglishText: `Samay samapt! Sahi jawaab hai Option ${LETTERS[data.correctIndex]}, ${data.correctOption}.`,
-            lang: 'hi-IN',
-            semitones: -3.4,
-            speed: 1.16,
-          };
-        }
-
-        els.kbcRoundBreakdown.innerHTML = '';
-        (data.roundSubmissions || []).forEach((sub) => {
-          const item = document.createElement('div');
-          const cls = sub.isWinner ? 'winner' : sub.isCorrect ? 'right' : 'wrong';
-          item.className = `breakdown-item ${cls}`;
-
-          const pickedText =
-            sub.optionIndex !== null
-              ? `Option ${LETTERS[sub.optionIndex]} in ${(sub.responseTimeMs / 1000).toFixed(2)}s`
-              : 'No answer';
-          const statusBadge = sub.isWinner
-            ? `<span class="badge badge-gold">🏆 +${prizeLabel}</span>`
-            : sub.isCorrect
-            ? '<span class="badge badge-green">✔ Sahi (Slower)</span>'
-            : isMultiplayer
-            ? `<span class="badge badge-purple">❌ Wrong (Active • ${sub.finalPrizeLabel || '₹0'})</span>`
-            : `<span class="badge badge-purple">❌ Lost (Kept ${sub.finalPrizeLabel || '₹0'})</span>`;
-
-          item.innerHTML = `
-            <div>
-              <strong>${sub.avatar} ${escapeHtml(sub.name)}</strong>
-              <div class="muted" style="font-size:0.82rem">${pickedText}</div>
-            </div>
-            ${statusBadge}
-          `;
-          els.kbcRoundBreakdown.appendChild(item);
-        });
-
-        const factText =
-          lang === 'hi'
-            ? data.funFactHi
-            : lang === 'en'
-            ? data.funFact
-            : `${data.funFact} | ${data.funFactHi}`;
-        els.kbcFunFact.textContent = `💡 ${factText}`;
-        els.kbcNextBtn.classList.toggle('hidden', !isHost());
-
-        window.soundFX.speakSequence(
-          [revealSpeechItem],
-          () => {
-            setHostSpeaking(false);
-            if (isHost()) {
-              state.socket.emit('kbc:result_done', { roundNumber: data.roundNumber });
-            }
-          },
-          { pauseAfterMs: 2000, mutedWaitMs: 2500, safetyMs: 12000 }
-        );
-      },
-      { pauseAfterMs: 350, mutedWaitMs: 1200, safetyMs: 7000 }
-    );
+        { pauseAfterMs: 650, mutedWaitMs: 1100, safetyMs: 12000 }
+      );
+    }, speakDelay);
   });
 
   socket.on('kbc:game_over', (data) => {
     clearTimers();
     showScreen('podium');
-    window.soundFX.playFanfare();
+    if (!window.soundFX._parallelAudios || window.soundFX._parallelAudios.length === 0) {
+      window.soundFX.playFanfare();
+    }
     launchConfetti();
 
     const winner = data.winner;
     const winnerJi = winner ? withJi(winner.name) : '';
     const winnerJiHi = winner ? withJiHi(winner.name) : '';
 
-    if (data.endedByElimination) {
+    const winnerHasCash = Boolean(winner && winner.score > 0);
+    const podiumTransferNote = winnerHasCash ? ' — यह राशि आपके खाते में भेज दी जाएगी!' : '';
+
+    if (data.endedByQuit) {
+      els.podiumTitle.textContent = winner
+        ? `🏃 ${winner.avatar} ${winnerJi} Quit Safely with ${winner.prizeLabel || '₹0'}!`
+        : 'Walked Away!';
+      els.podiumSubtitle.textContent =
+        `💎 Safe Padav Cash-Out! Smart move — guaranteed prize locked!${podiumTransferNote}`;
+    } else if (data.endedByElimination) {
       els.podiumTitle.textContent = winner
         ? `${winner.avatar} ${winnerJi} Won ${winner.prizeLabel || '₹0'}!`
         : 'Game Over!';
-      els.podiumSubtitle.textContent = '📚 Next baar aaiye aur padhai karke! Keep learning & try again!';
+      els.podiumSubtitle.textContent = winnerHasCash
+        ? `💎 Safe Padav Won!${podiumTransferNote} 📚 Keep learning & try again!`
+        : '📚 Next baar aaiye aur padhai karke! Keep learning & try again!';
     } else {
       els.podiumTitle.textContent = winner
         ? `${winner.avatar} ${winnerJi} — ${winner.prizeLabel || '₹0'}!`
         : 'Quiz Complete!';
       els.podiumSubtitle.textContent =
         winner && winner.score >= 70000000
-          ? '👑 MAHA-VIJETA! ₹7 Crore Jackpot Achieved!'
-          : 'Final KBC Winnings & Awards (Target: ₹7 Crore)';
+          ? `👑 MAHA-VIJETA! ₹7 Crore Jackpot Achieved!${podiumTransferNote}`
+          : `Final KBC Winnings & Awards${podiumTransferNote}`;
     }
 
-    if (winner && !data.endedByElimination) {
-      const spokenTotal = window.soundFX.prizeToSpeech(winner.score, winner.prizeLabel);
+    if (winner && data.endedByQuit) {
+      const spokenSafe = window.soundFX.prizeToSpeech(winner.score, winner.prizeLabel);
+      const bankNoteHi = winner.score > 0 ? ' यह राशि आपके खाते में भेज दी जाएगी!' : '';
+      const bankNoteEn = winner.score > 0 ? ' Yeh raashi aapke khaate mein bhej di jaayegi!' : '';
       window.soundFX.speak(
-        `बधाई हो ${winnerJiHi}! आपने इस खेल में जीते हैं ${spokenTotal}!`,
+        `बहुत बढ़िया निर्णय ${winnerJiHi}! ... आपने ${spokenSafe} की सुरक्षित राशि जीती और खेल समाप्त किया!${bankNoteHi}`,
         {
           lang: 'hi-IN',
-          hinglishText: `Badhaai ho ${winnerJi}! Aapne is khel mein jeete hain ${spokenTotal}!`,
-          semitones: -2.8,
-          speed: 1.18,
+          hinglishText: `Bahut badhiya nirnay ${winnerJi}! Aapne ${spokenSafe} ki surakshit raashi jeeti aur khel samapt kiya!${bankNoteEn}`,
+        }
+      );
+    } else if (winner && !data.endedByElimination) {
+      const spokenTotal = window.soundFX.prizeToSpeech(winner.score, winner.prizeLabel);
+      const bankNoteHi = winner.score > 0 ? ' यह राशि आपके खाते में भेज दी जाएगी!' : '';
+      const bankNoteEn = winner.score > 0 ? ' Yeh raashi aapke khaate mein bhej di jaayegi!' : '';
+      window.soundFX.speak(
+        `बधाई हो ${winnerJiHi}! ... आपकी कुल पुरस्कार राशि ${spokenTotal} है!${bankNoteHi}`,
+        {
+          lang: 'hi-IN',
+          hinglishText: `Badhaai ho ${winnerJi}! Aapki kul inaami raashi ${spokenTotal} hai!${bankNoteEn}`,
         }
       );
     } else if (data.endedByElimination) {
       const spokenWon = window.soundFX.prizeToSpeech(winner?.score || 0, winner?.prizeLabel);
+      const bankNoteHi = winner && winner.score > 0 ? ' यह राशि आपके खाते में भेज दी जाएगी।' : '';
+      const bankNoteEn = winner && winner.score > 0 ? ' Yeh raashi aapke khaate mein bhej di jaayegi.' : '';
       window.soundFX.speak(
-        `${winnerJiHi ? winnerJiHi + ', ' : ''}आपकी जीती हुई राशि है ${spokenWon}। नेक्स्ट बार आइए और पढ़ाई करके!`,
+        `${winnerJiHi ? winnerJiHi + ', ' : ''}आपकी जीती हुई राशि है ${spokenWon}।${bankNoteHi} ... नेक्स्ट बार आइए और पढ़ाई करके!`,
         {
           lang: 'hi-IN',
-          hinglishText: `${winnerJi ? winnerJi + ', ' : ''}Aapki jeeti hui rashi hai ${spokenWon}. Next baar aaiye aur padhai karke!`,
-          semitones: -3.4,
-          speed: 1.16,
+          hinglishText: `${winnerJi ? winnerJi + ', ' : ''}Aapki jeeti hui rashi hai ${spokenWon}.${bankNoteEn} Next baar aaiye aur padhai karke!`,
         }
       );
     }
@@ -1855,6 +2418,18 @@ function bindEvents() {
     els.voiceToggleBtn.textContent = window.soundFX.voiceEnabled ? '🎙️ Voice On' : '🎙️ Voice Off';
   });
 
+  if (els.voiceSpeedSelect) {
+    const initialSpeed = window.soundFX.voiceSpeed || 1.57;
+    const matchOpt = Array.from(els.voiceSpeedSelect.options).find(
+      (opt) => Number(opt.value) === initialSpeed
+    );
+    els.voiceSpeedSelect.value = matchOpt ? matchOpt.value : '1.57';
+    els.voiceSpeedSelect.addEventListener('change', () => {
+      const updated = window.soundFX.setVoiceSpeed(els.voiceSpeedSelect.value);
+      showToast(`Host voice speed set to ${updated}x`);
+    });
+  }
+
   els.soundToggleBtn.addEventListener('click', () => {
     window.soundFX.muted = !window.soundFX.muted;
     if (window.soundFX.muted) {
@@ -1941,6 +2516,8 @@ function bindEvents() {
 
   els.leaveRoomBtn.addEventListener('click', () => {
     clearTimers();
+    stopMoneyRain();
+    window.soundFX.stopAllMp3();
     window.soundFX.stopSuspenseMusic();
     window.soundFX.stopVoice();
     setHostSpeaking(false);
@@ -2060,12 +2637,39 @@ function bindEvents() {
     state.socket.emit('kbc:start_clock', {});
   });
 
+  const triggerLifeline = (type) => {
+    state.socket.emit('kbc:use_lifeline', { type }, (res) => {
+      if (!res || !res.ok) {
+        if (res && res.error) showToast(res.error, true);
+        return;
+      }
+      window.soundFX.playPop();
+    });
+  };
+
+  els.kbcQuitBtn.addEventListener('click', () => {
+    state.socket.emit('kbc:quit_game', {}, (res) => {
+      if (res && !res.ok && res.error) {
+        showToast(res.error, true);
+      } else if (res && res.ok) {
+        window.soundFX.stopAllMp3();
+      }
+    });
+  });
+
+  els.kbcLife5050.addEventListener('click', () => triggerLifeline('fiftyFifty'));
+  els.kbcLifePhone.addEventListener('click', () => triggerLifeline('phoneFriend'));
+  els.kbcLifeAudience.addEventListener('click', () => triggerLifeline('audiencePoll'));
+  els.kbcLifeExpert.addEventListener('click', () => triggerLifeline('expert'));
+
   els.playAgainBtn.addEventListener('click', () => {
+    stopMoneyRain();
     window.soundFX.ensureCtx();
     state.socket.emit('room:start_game');
   });
 
   els.backToLobbyBtn.addEventListener('click', () => {
+    stopMoneyRain();
     state.socket.emit('room:return_to_lobby');
   });
 }
