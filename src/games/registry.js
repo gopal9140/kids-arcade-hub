@@ -40,7 +40,6 @@ const GAMES = {
     branchHint: 'Branch: game/raja-mantri-chor-sipahi',
     defaultSettings: {
       rounds: 5,
-      guessSeconds: 20,
     },
   },
   tiktak: {
@@ -59,7 +58,6 @@ const GAMES = {
     branchHint: 'Branch: game/tic-tac-toe',
     defaultSettings: {
       rounds: 3,
-      turnSeconds: 15,
     },
   },
 };

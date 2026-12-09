@@ -122,13 +122,19 @@ test('Chor Sipahi plays end-to-end over Socket.IO with 1 human + 3 AI bots', asy
   const chitPromise = new Promise((resolve) => client1.once('cs:your_chit', resolve));
   const gameOverPromise = new Promise((resolve) => client1.once('cs:game_over', resolve));
 
+  client1.on('cs:mantri_phase', (data) => {
+    assert.equal(data.timeLimitMs, 0);
+    if (data.mantriId === createRes.playerId && data.suspectIds.length > 0) {
+      client1.emit('cs:guess', { suspectId: data.suspectIds[0] });
+    }
+  });
+
   const startRes = await new Promise((resolve) => client1.emit('room:start_game', {}, resolve));
   assert.equal(startRes.ok, true);
 
   const myChit = await chitPromise;
   assert.ok(['raja', 'mantri', 'sipahi', 'chor'].includes(myChit.roleKey));
 
-  // Wait for automated game over (either via AI actions or auto-timeouts)
   const gameOver = await gameOverPromise;
   assert.equal(gameOver.scoreboard.length, 4);
 });

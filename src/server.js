@@ -119,6 +119,11 @@ function createAppServer({ port = Number(process.env.PORT) || 3000, timingOverri
       const res = roomManager.removeSocket(socket.id);
       if (res?.room) {
         socket.leave(res.room.code);
+        io.to(res.room.code).emit('cs:voice_state', {
+          playerId: socket.id,
+          micOn: false,
+          speaking: false,
+        });
         broadcastRoom(res.room);
       }
       if (typeof ack === 'function') ack({ ok: true });
@@ -426,6 +431,34 @@ function createAppServer({ port = Number(process.env.PORT) || 3000, timingOverri
       room.activeEngine.advanceNow();
     });
 
+    socket.on('cs:voice_state', (payload = {}) => {
+      const room = roomManager.getRoomBySocket(socket.id);
+      if (
+        !room ||
+        (room.selectedGameId !== 'chor_sipahi' && room.selectedGameId !== 'tiktak')
+      ) {
+        return;
+      }
+      io.to(room.code).emit('cs:voice_state', {
+        playerId: socket.id,
+        micOn: Boolean(payload.micOn),
+        speaking: Boolean(payload.micOn && payload.speaking),
+      });
+    });
+
+    socket.on('cs:rtc_signal', (payload = {}) => {
+      const room = roomManager.getRoomBySocket(socket.id);
+      const targetId = String(payload.toPlayerId || '');
+      if (!room || !targetId || targetId === socket.id) return;
+      const targetRoom = roomManager.getRoomBySocket(targetId);
+      if (!targetRoom || targetRoom.code !== room.code) return;
+      io.to(targetId).emit('cs:rtc_signal', {
+        fromPlayerId: socket.id,
+        description: payload.description || null,
+        candidate: payload.candidate || null,
+      });
+    });
+
     socket.on('tt:move', (payload = {}, ack) => {
       const room = roomManager.getRoomBySocket(socket.id);
       if (!room || !room.activeEngine || room.selectedGameId !== 'tiktak') {
@@ -447,6 +480,11 @@ function createAppServer({ port = Number(process.env.PORT) || 3000, timingOverri
     socket.on('disconnect', () => {
       const res = roomManager.removeSocket(socket.id);
       if (res?.room) {
+        io.to(res.room.code).emit('cs:voice_state', {
+          playerId: socket.id,
+          micOn: false,
+          speaking: false,
+        });
         broadcastRoom(res.room);
       }
     });
