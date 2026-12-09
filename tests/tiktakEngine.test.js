@@ -154,7 +154,7 @@ test('Tik Tak Toe syncs two remote Socket.IO clients end-to-end', async (t) => {
   });
   assert.equal(created.ok, true);
   await emitAck(c1, 'room:update_settings', {
-    settings: { rounds: 1, turnSeconds: 15 },
+    settings: { rounds: 1 },
   });
 
   const joined = await emitAck(c2, 'room:join', {
@@ -174,8 +174,17 @@ test('Tik Tak Toe syncs two remote Socket.IO clients end-to-end', async (t) => {
   const started = await emitAck(c1, 'room:start_game');
   assert.equal(started.ok, true);
   const initial = await startWait;
+  assert.equal(initial.turnLimitMs, 0);
   assert.equal(initial.currentTurnSymbol, 'X');
   assert.equal(initial.currentTurnPlayerId, joined.playerId);
+
+  // Voice indicator state should relay cleanly inside Tik Tak Toe rooms
+  const voiceWait = waitForEvent(c2, 'cs:voice_state');
+  c1.emit('cs:voice_state', { micOn: true, speaking: true });
+  const voiceUpdate = await voiceWait;
+  assert.equal(voiceUpdate.playerId, created.playerId);
+  assert.equal(voiceUpdate.micOn, true);
+  assert.equal(voiceUpdate.speaking, true);
 
   // Diya (X, c2) goes first and wins top row [0, 1, 2]; Aarav (O, c1) sees X moves live
   const oSawX0 = waitForEvent(c1, 'tt:state', (s) => s.board[0] === 'X');

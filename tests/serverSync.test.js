@@ -116,3 +116,66 @@ test('Real-time Socket.IO sync waits for kbc:start_clock after reading and award
   assert.equal(gameOver.winner.name, 'Diya');
   assert.equal(gameOver.winner.prizeLabel, '₹7 Crore');
 });
+
+test('Chor Sipahi syncs cs:voice_state speaking indicators, resets on leave, and routes cs:rtc_signal safely', async (t) => {
+  const { server, io } = createAppServer({ port: 0 });
+  let client1 = null;
+  let client2 = null;
+
+  t.after(async () => {
+    if (client1) client1.close();
+    if (client2) client2.close();
+    if (server.listening) {
+      await new Promise((resolve) => io.close(() => resolve()));
+    }
+  });
+
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const port = server.address().port;
+  const url = `http://127.0.0.1:${port}`;
+
+  client1 = Client(url);
+  client2 = Client(url);
+  await Promise.all([waitForEvent(client1, 'connect'), waitForEvent(client2, 'connect')]);
+
+  const created = await emitAck(client1, 'room:create', {
+    playerName: 'RajaHost',
+    gameId: 'chor_sipahi',
+    botCount: 0,
+  });
+  assert.equal(created.ok, true);
+  const joined = await emitAck(client2, 'room:join', {
+    code: created.room.code,
+    playerName: 'MantriFriend',
+  });
+  assert.equal(joined.ok, true);
+
+  // Voice state broadcast when player toggles mic & speaks
+  const voiceWait = waitForEvent(client2, 'cs:voice_state');
+  client1.emit('cs:voice_state', { micOn: true, speaking: true });
+  const voiceEvt = await voiceWait;
+  assert.equal(voiceEvt.playerId, created.playerId);
+  assert.equal(voiceEvt.micOn, true);
+  assert.equal(voiceEvt.speaking, true);
+
+  // Signaling packet routed cleanly to the target peer in same room
+  const rtcWait = waitForEvent(client2, 'cs:rtc_signal');
+  client1.emit('cs:rtc_signal', {
+    toPlayerId: joined.playerId,
+    description: { type: 'offer', sdp: 'v=0' },
+  });
+  const rtcEvt = await rtcWait;
+  assert.equal(rtcEvt.fromPlayerId, created.playerId);
+  assert.equal(rtcEvt.description.type, 'offer');
+
+  // Voice state resets automatically when speaker leaves the room
+  const resetWait = waitForEvent(client2, 'cs:voice_state');
+  await emitAck(client1, 'room:leave', {});
+  const resetEvt = await resetWait;
+  assert.equal(resetEvt.playerId, created.playerId);
+  assert.equal(resetEvt.micOn, false);
+  assert.equal(resetEvt.speaking, false);
+});

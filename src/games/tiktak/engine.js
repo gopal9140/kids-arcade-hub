@@ -26,8 +26,7 @@ class TikTakEngine {
     this.onGameFinished = onGameFinished;
 
     this.totalRounds = Math.max(1, Math.min(7, Number(room.gameSettings?.rounds) || 3));
-    const rawTurnSec = room.gameSettings?.turnSeconds;
-    this.turnSeconds = rawTurnSec === 0 ? 0 : Math.max(5, Math.min(60, Number(rawTurnSec) || 15));
+    this.turnSeconds = 0;
 
     this.roundResultMs = timingOverrides.roundResultMs ?? 2400;
     this.botThinkMinMs = timingOverrides.botThinkMinMs ?? 450;
@@ -152,19 +151,6 @@ class TikTakEngine {
         }
       }, delay);
       return;
-    }
-
-    if (this.turnSeconds > 0) {
-      const limitMs = this.turnSeconds * 1000;
-      this.schedule(() => {
-        if (this.phase !== 'playing') return;
-        const active = this.players[this.currentTurnIndex];
-        if (!active) return;
-        const fallbackCell = this.pickRandomEmptyCell();
-        if (fallbackCell !== null) {
-          this.submitMove(active.id, fallbackCell, { timedOutAuto: true });
-        }
-      }, limitMs);
     }
   }
 

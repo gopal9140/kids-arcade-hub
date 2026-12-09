@@ -225,7 +225,7 @@ class ChorSipahiEngine {
       rajaId,
       mantriId,
       suspectIds: this.suspectIds,
-      timeLimitMs: this.guessMs,
+      timeLimitMs: 0,
       startedAt,
       scoreboard: this.getScoreboard(),
     });
@@ -260,12 +260,6 @@ class ChorSipahiEngine {
         this.submitGuess(mantriId, chosen);
       }, delay);
     }
-
-    this.schedule(() => {
-      if (this.phase === 'mantri_guess') {
-        this.resolveRound(null, 'timeout');
-      }
-    }, this.guessMs);
   }
 
   sendBluff(playerId, presetKey) {
