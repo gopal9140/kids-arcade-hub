@@ -1,10 +1,24 @@
 /**
- * Free Hindi + Indian-English TTS service using Google Translate's public TTS endpoint
- * with chunking (<= 180 chars), in-memory LRU caching, and request deduplication.
- * No API key required.
+ * Free Hindi + Indian-English Female Neural TTS service powered by Microsoft Edge
+ * Neural voices (hi-IN-SwaraNeural & en-IN-NeerjaNeural), LRU caching, and
+ * request deduplication. If Edge TTS fails, the caller handles a female-only fallback.
  */
+const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
+
 const MAX_CACHE_ENTRIES = 160;
-const FETCH_TIMEOUT_MS = 5500;
+const EDGE_CONNECT_TIMEOUT_MS = 6500;
+const EDGE_SYNTH_TIMEOUT_MS = 12000;
+
+const FEMALE_VOICE_BY_LANG = {
+  hi: 'hi-IN-SwaraNeural',
+  'en-IN': 'en-IN-NeerjaNeural',
+};
+
+const VOICE_PROSODY = {
+  rate: '+0%',
+  pitch: '+0Hz',
+  volume: '+12%',
+};
 
 const audioCache = new Map();
 const inFlight = new Map();
@@ -14,6 +28,13 @@ function normalizeLang(lang = 'hi-IN') {
   if (lower.startsWith('hi')) return 'hi';
   if (lower.startsWith('en-in')) return 'en-IN';
   return 'en-IN';
+}
+
+function cleanTextForTts(text) {
+  return String(text || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[<>]/g, '');
 }
 
 function splitTextChunks(text, maxLen = 180) {
@@ -42,45 +63,44 @@ function setCached(key, buffer) {
   }
 }
 
-async function fetchChunkMp3(chunkText, tl) {
-  const controller = new AbortController();
-  const tid = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+async function synthesizeWithEdgeFemale(text, tl) {
+  const voice = FEMALE_VOICE_BY_LANG[tl] || FEMALE_VOICE_BY_LANG.hi;
+  const formattedText = cleanTextForTts(text);
+  const tts = new MsEdgeTTS({
+    connectionTimeoutMs: EDGE_CONNECT_TIMEOUT_MS,
+    synthesisTimeoutMs: EDGE_SYNTH_TIMEOUT_MS,
+  });
 
   try {
-    const url =
-      `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob` +
-      `&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(chunkText)}`;
-
-    const resp = await fetch(url, {
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-      },
-      signal: controller.signal,
-    });
-
-    if (!resp.ok) {
-      throw new Error(`TTS HTTP ${resp.status}`);
+    await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
+    const { audioStream } = tts.toStream(formattedText, VOICE_PROSODY);
+    const chunks = [];
+    for await (const chunk of audioStream) {
+      chunks.push(chunk);
     }
-    const arrBuf = await resp.arrayBuffer();
-    const buf = Buffer.from(arrBuf);
+    const buf = Buffer.concat(chunks);
     if (buf.length < 100) {
-      throw new Error('Empty audio buffer');
+      throw new Error('Empty Edge TTS audio buffer');
     }
     return buf;
   } finally {
-    clearTimeout(tid);
+    try {
+      tts.close();
+    } catch {
+      // Ignore socket cleanup errors
+    }
   }
 }
 
 async function synthesizeSpeech({ text, lang = 'hi-IN' }) {
-  const chunks = splitTextChunks(text, 180);
-  if (chunks.length === 0) {
+  const clean = String(text || '').trim().replace(/\s+/g, ' ');
+  if (!clean) {
     throw new Error('Text is required.');
   }
 
   const tl = normalizeLang(lang);
-  const cacheKey = `${tl}|${chunks.join(' ')}`;
+  const voice = FEMALE_VOICE_BY_LANG[tl] || FEMALE_VOICE_BY_LANG.hi;
+  const cacheKey = `edge-female-v1|${voice}|${clean}`;
 
   if (audioCache.has(cacheKey)) {
     const cached = audioCache.get(cacheKey);
@@ -94,13 +114,9 @@ async function synthesizeSpeech({ text, lang = 'hi-IN' }) {
   }
 
   const promise = (async () => {
-    const buffers = [];
-    for (const chunk of chunks) {
-      buffers.push(await fetchChunkMp3(chunk, tl));
-    }
-    const combined = Buffer.concat(buffers);
-    setCached(cacheKey, combined);
-    return combined;
+    const edgeBuf = await synthesizeWithEdgeFemale(clean, tl);
+    setCached(cacheKey, edgeBuf);
+    return edgeBuf;
   })();
 
   inFlight.set(cacheKey, promise);
@@ -115,4 +131,6 @@ module.exports = {
   synthesizeSpeech,
   normalizeLang,
   splitTextChunks,
+  FEMALE_VOICE_BY_LANG,
+  VOICE_PROSODY,
 };

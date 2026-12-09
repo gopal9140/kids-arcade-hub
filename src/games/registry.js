@@ -10,7 +10,7 @@ const GAMES = {
     icon: '🏆',
     color: '#ff9f1c',
     description:
-      'Bilingual Hindi + English KBC! 15s timer, ₹1,000 to ₹7 Crore prize ladder with progressive difficulty.',
+      'Bilingual Hindi + English KBC for students: Class 6–10, graduation, and advanced postgraduate question levels.',
     minPlayers: 1,
     maxPlayers: 6,
     supportsSinglePlayer: true,

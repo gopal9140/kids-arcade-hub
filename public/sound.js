@@ -1,14 +1,47 @@
 /**
  * KBC Audio Engine:
- * - Synthesizes studio suspense music, 15s clock ticks, drumroll, lock chime, and fanfare.
- * - Uses our free /api/tts endpoint (real Hindi & Indian-English MP3 speech) processed
- *   with WSOLA (waveform-similarity overlap-add) + warm baritone EQ + DynamicsCompressor
- *   so the voice is LOUD, brisk (1.18x), and naturally deep male without robotic artifacts.
+ * - Synthesizes studio suspense music, clock ticks, drumroll, lock chime, and fanfare.
+ * - Uses /api/tts (Edge Neural Indian Female voices: hi-IN-SwaraNeural & en-IN-NeerjaNeural)
+ *   processed with WSOLA time-stretching + clean vocal presence EQ + DynamicsCompressor.
  */
+const MP3_TRACKS = {
+  suspense: '/audio/kbc-suspense.mp3',
+  win: '/audio/kbc-win.mp3',
+  tiktik: '/audio/kbc-tiktik.mp3',
+  questionIntro: '/audio/kbc-question-intro.mp3',
+  finalWinner: '/audio/kbc-final-winner.mp3',
+  caution: '/audio/kbc-caution.mp3',
+  finalLoser: '/audio/kbc-final-loser.mp3',
+};
+
+// Track gain targets: <= 1.0 sets HTMLAudioElement volume; > 1.0 adds Web Audio GainNode + limiter.
+const MP3_VOLUMES = {
+  suspense: 0.16,
+  suspenseHold: 0.12,
+  win: 0.2,
+  winIntro: 0.18,
+  tiktik: 0.78,
+  questionIntro: 0.45,
+  finalWinner: 3.2,
+  caution: 3.2,
+  finalLoser: 3.2,
+};
+
 class SoundFX {
   constructor() {
     this.muted = false;
     this.voiceEnabled = true;
+    this.voiceSpeed = 1.57;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const saved = Number(localStorage.getItem('kbc_voice_speed'));
+        if (Number.isFinite(saved) && saved >= 1.0 && saved <= 1.8) {
+          this.voiceSpeed = saved;
+        }
+      }
+    } catch {
+      // Ignore storage access errors
+    }
     this.ctx = null;
     this.musicNodes = null;
     this.musicStepTimer = null;
@@ -19,6 +52,16 @@ class SoundFX {
     this._activeSource = null;
     this._activeAbort = null;
     this._decodedCache = new Map();
+    this._activeLoopAudio = null;
+    this._pausedLoopAudio = null;
+    this._activeClipAudio = null;
+    this._pausedClipAudio = null;
+    this._lifelineHoldAudio = null;
+    this._jackpotMonitorId = null;
+    this._jackpotTids = [];
+    this._parallelAudios = [];
+    this._lockCheckSession = 0;
+    this._audioNodes = new WeakMap();
 
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const refreshVoices = () => {
@@ -29,6 +72,20 @@ class SoundFX {
         window.speechSynthesis.addEventListener('voiceschanged', refreshVoices);
       }
     }
+  }
+
+  setVoiceSpeed(rate) {
+    const val = Number(rate);
+    if (!Number.isFinite(val)) return this.voiceSpeed;
+    this.voiceSpeed = Math.max(1.0, Math.min(1.8, Math.round(val * 100) / 100));
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('kbc_voice_speed', String(this.voiceSpeed));
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return this.voiceSpeed;
   }
 
   ensureCtx() {
@@ -110,7 +167,392 @@ class SoundFX {
     }, 450);
   }
 
+  _releaseAudioNodes(audio) {
+    if (!audio) return;
+    const node = this._audioNodes.get(audio);
+    if (node) {
+      try {
+        node.source.disconnect();
+        node.gainNode.disconnect();
+        node.compressor.disconnect();
+      } catch {
+        // Ignore
+      }
+      this._audioNodes.delete(audio);
+    }
+  }
+
+  /** Creates an HTMLAudioElement and applies track gain (with Web Audio boost above 1.0). */
+  createTrackAudio(key, volumeOverride = null) {
+    const src = MP3_TRACKS[key];
+    if (!src || typeof Audio === 'undefined') return null;
+    const targetGain = volumeOverride ?? MP3_VOLUMES[key] ?? 0.92;
+    const audio = new Audio(src);
+
+    if (targetGain <= 1.0) {
+      audio.volume = Math.max(0, Math.min(1, targetGain));
+      return audio;
+    }
+
+    audio.volume = 1.0;
+    const ctx = this.ensureCtx();
+    if (ctx && typeof ctx.createMediaElementSource === 'function') {
+      try {
+        const source = ctx.createMediaElementSource(audio);
+        const gainNode = ctx.createGain();
+        gainNode.gain.value = targetGain;
+
+        const compressor = ctx.createDynamicsCompressor();
+        compressor.threshold.value = -8;
+        compressor.knee.value = 10;
+        compressor.ratio.value = 3.5;
+        compressor.attack.value = 0.003;
+        compressor.release.value = 0.14;
+
+        source.connect(gainNode);
+        gainNode.connect(compressor);
+        compressor.connect(ctx.destination);
+        this._audioNodes.set(audio, { source, gainNode, compressor });
+      } catch {
+        audio.volume = 1.0;
+      }
+    }
+    return audio;
+  }
+
+  stopMp3Clip() {
+    if (this._activeClipAudio) {
+      try {
+        this._activeClipAudio.onended = null;
+        this._activeClipAudio.pause();
+        this._activeClipAudio.currentTime = 0;
+        this._releaseAudioNodes(this._activeClipAudio);
+      } catch {
+        // Ignore
+      }
+      this._activeClipAudio = null;
+    }
+  }
+
+  stopParallelAudios() {
+    if (this._parallelAudios && this._parallelAudios.length > 0) {
+      for (const a of this._parallelAudios) {
+        try {
+          a.pause();
+          a.currentTime = 0;
+          this._releaseAudioNodes(a);
+        } catch {
+          // Ignore
+        }
+      }
+      this._parallelAudios = [];
+    }
+  }
+
+  stopTikTikLoop() {
+    this._lockCheckSession += 1;
+    if (this._activeLoopAudio) {
+      try {
+        this._activeLoopAudio.pause();
+        this._activeLoopAudio.currentTime = 0;
+      } catch {
+        // Ignore
+      }
+      this._activeLoopAudio = null;
+    }
+  }
+
+  stopAllMp3() {
+    this.stopTikTikLoop();
+    this.stopMp3Clip();
+    this.stopParallelAudios();
+    this.stopLifelineHoldAudio();
+    this.stopJackpotTimers();
+    this._pausedLoopAudio = null;
+    this._pausedClipAudio = null;
+  }
+
+  stopJackpotTimers() {
+    if (this._jackpotMonitorId) {
+      clearInterval(this._jackpotMonitorId);
+      this._jackpotMonitorId = null;
+    }
+    if (this._jackpotTids && this._jackpotTids.length > 0) {
+      this._jackpotTids.forEach((tid) => clearTimeout(tid));
+      this._jackpotTids = [];
+    }
+  }
+
+  stopLifelineHoldAudio() {
+    if (this._lifelineHoldAudio) {
+      try {
+        this._lifelineHoldAudio.pause();
+        this._lifelineHoldAudio.currentTime = 0;
+      } catch {
+        // Ignore
+      }
+      this._lifelineHoldAudio = null;
+    }
+  }
+
+  pauseClockAudio() {
+    this._pausedLoopAudio = null;
+    this._pausedClipAudio = null;
+    if (this._activeLoopAudio && !this._activeLoopAudio.paused) {
+      try {
+        this._activeLoopAudio.pause();
+        this._pausedLoopAudio = this._activeLoopAudio;
+      } catch {
+        // Ignore
+      }
+    }
+    if (this._activeClipAudio && !this._activeClipAudio.paused) {
+      try {
+        this._activeClipAudio.pause();
+        this._pausedClipAudio = this._activeClipAudio;
+      } catch {
+        // Ignore
+      }
+    }
+    this.stopLifelineHoldAudio();
+    if (!this.muted && typeof Audio !== 'undefined') {
+      const hold = this.createTrackAudio('suspense', MP3_VOLUMES.suspenseHold);
+      if (hold) {
+        hold.loop = true;
+        this._lifelineHoldAudio = hold;
+        hold.play().catch(() => {});
+      }
+    }
+  }
+
+  resumeClockAudio({ isMilestone = false } = {}) {
+    this.stopLifelineHoldAudio();
+    if (this.muted) return;
+    if (this._pausedLoopAudio) {
+      const loopA = this._pausedLoopAudio;
+      this._pausedLoopAudio = null;
+      this._activeLoopAudio = loopA;
+      loopA.play().catch(() => {
+        this.startTikTikLoop({ volume: isMilestone ? 0.36 : 0.78 });
+      });
+    } else {
+      this.startTikTikLoop({ volume: isMilestone ? 0.36 : 0.78 });
+    }
+    if (this._pausedClipAudio) {
+      const clipA = this._pausedClipAudio;
+      this._pausedClipAudio = null;
+      this._activeClipAudio = clipA;
+      clipA.play().catch(() => {});
+    }
+  }
+
+  playMp3Clip(key, { volume = null, loop = false, asVoice = false, onEnded = null, onError = null } = {}) {
+    if (this.muted || (asVoice && !this.voiceEnabled) || typeof Audio === 'undefined') {
+      return null;
+    }
+    this.stopMp3Clip();
+    const audio = this.createTrackAudio(key, volume);
+    if (!audio) return null;
+    audio.loop = loop;
+    this._activeClipAudio = audio;
+    audio.onended = () => {
+      if (this._activeClipAudio === audio) this._activeClipAudio = null;
+      this._releaseAudioNodes(audio);
+      if (typeof onEnded === 'function') onEnded();
+    };
+    audio.play().catch(() => {
+      if (this._activeClipAudio === audio) this._activeClipAudio = null;
+      this._releaseAudioNodes(audio);
+      if (typeof onError === 'function') onError();
+    });
+    return audio;
+  }
+
+  startTikTikLoop({ volume = 0.78 } = {}) {
+    this.stopTikTikLoop();
+    if (this.muted) return;
+    if (typeof Audio === 'undefined') {
+      this.startSuspenseMusic();
+      return;
+    }
+    const audio = new Audio(MP3_TRACKS.tiktik);
+    audio.loop = true;
+    audio.volume = volume;
+    this._activeLoopAudio = audio;
+    audio.play().catch(() => {
+      if (this._activeLoopAudio === audio) {
+        this._activeLoopAudio = null;
+        this.startSuspenseMusic();
+      }
+    });
+  }
+
+  playLockSuspenseSequence() {
+    this.stopVoice();
+    this.stopSuspenseMusic();
+    const session = ++this._lockCheckSession;
+    if (this.muted) return;
+    if (typeof Audio === 'undefined') {
+      this.startSuspenseMusic();
+      return;
+    }
+    const audio = this.playMp3Clip('suspense', {
+      volume: MP3_VOLUMES.suspense,
+      onEnded: () => {
+        if (this._lockCheckSession === session && !this.muted) {
+          this.startTikTikLoop({ volume: 0.55 });
+        }
+      },
+    });
+    if (!audio) {
+      this.startTikTikLoop({ volume: 0.55 });
+    }
+  }
+
+  playIntroWinBg() {
+    return this.playMp3Clip('win', { volume: MP3_VOLUMES.winIntro });
+  }
+
+  playQuestionBg() {
+    const a = this.playMp3Clip('questionIntro', { volume: MP3_VOLUMES.questionIntro, loop: false });
+    if (!a) this.playQuestionIntro();
+    return a;
+  }
+
+  playCautionMp3() {
+    if (this._activeLoopAudio) {
+      this._activeLoopAudio.volume = 0.18;
+    }
+    const restoreLoop = () => {
+      if (this._activeLoopAudio) {
+        this._activeLoopAudio.volume = 0.36;
+      }
+    };
+    const fallback = () => {
+      restoreLoop();
+      this.speak('सावधान! यह सुरक्षित पड़ाव है। सोच-समझकर जवाब दीजिए।', {
+        lang: 'hi-IN',
+      });
+    };
+    const audio = this.playMp3Clip('caution', {
+      volume: MP3_VOLUMES.caution,
+      asVoice: true,
+      onEnded: restoreLoop,
+      onError: fallback,
+    });
+    if (!audio) fallback();
+    return audio;
+  }
+
+  playWinMp3() {
+    this.stopAllMp3();
+    const a = this.playMp3Clip('win', { volume: MP3_VOLUMES.win });
+    if (!a) this.playCorrect();
+  }
+
+  playFinalJackpotParallel() {
+    this.stopAllMp3();
+    if (this.muted) return;
+    if (typeof Audio === 'undefined') {
+      this.playFanfare();
+      return;
+    }
+    const finalAudio = this.createTrackAudio('finalWinner', MP3_VOLUMES.finalWinner);
+    const winAudio = this.createTrackAudio('win', MP3_VOLUMES.win);
+    this._parallelAudios = [finalAudio, winAudio].filter(Boolean);
+    if (finalAudio) finalAudio.play().catch(() => {});
+    if (winAudio) winAudio.play().catch(() => {});
+  }
+
+  playJackpotWinnerFinale({ onRevealFiveSecLeft, onRevealThreeSecLeft, onEnded } = {}) {
+    this.stopVoice();
+    this.stopAllMp3();
+    let revealed = false;
+    let finished = false;
+    const revealHandler = onRevealFiveSecLeft || onRevealThreeSecLeft;
+
+    const triggerReveal = () => {
+      if (revealed) return;
+      revealed = true;
+      if (typeof revealHandler === 'function') revealHandler();
+    };
+    const triggerEnd = () => {
+      if (finished) return;
+      finished = true;
+      this.stopJackpotTimers();
+      triggerReveal();
+      if (typeof onEnded === 'function') onEnded();
+    };
+
+    if (this.muted || typeof Audio === 'undefined') {
+      this._jackpotTids.push(setTimeout(triggerReveal, 1200));
+      this._jackpotTids.push(setTimeout(triggerEnd, 6200));
+      return;
+    }
+
+    const audio = this.createTrackAudio('finalWinner', MP3_VOLUMES.finalWinner);
+    this._activeClipAudio = audio;
+
+    const checkThreshold = () => {
+      if (finished || revealed) return;
+      if (Number.isFinite(audio.duration) && audio.duration > 5.5) {
+        if (audio.duration - audio.currentTime <= 5.05) {
+          triggerReveal();
+        }
+      } else if (audio.currentTime >= 18.5) {
+        triggerReveal();
+      }
+    };
+
+    audio.addEventListener('timeupdate', checkThreshold);
+    this._jackpotMonitorId = setInterval(checkThreshold, 150);
+    audio.onended = () => {
+      if (this._activeClipAudio === audio) this._activeClipAudio = null;
+      this._releaseAudioNodes(audio);
+      triggerEnd();
+    };
+
+    audio.play().catch(() => {
+      if (this._activeClipAudio === audio) this._activeClipAudio = null;
+      this._releaseAudioNodes(audio);
+      this._jackpotTids.push(setTimeout(triggerReveal, 1500));
+      this._jackpotTids.push(setTimeout(triggerEnd, 4500));
+    });
+  }
+
+  playJackpotLoserFinale({ onEnded } = {}) {
+    this.stopVoice();
+    this.stopAllMp3();
+    let finished = false;
+    const triggerEnd = () => {
+      if (finished) return;
+      finished = true;
+      this.stopJackpotTimers();
+      if (typeof onEnded === 'function') onEnded();
+    };
+
+    const fallback = () =>
+      this.speakSequence(
+        [{ text: 'अफ़सोस! इस बार दिया गया जवाब सही नहीं था।', lang: 'hi-IN' }],
+        triggerEnd,
+        { pauseAfterMs: 0, mutedWaitMs: 1800, safetyMs: 8000 }
+      );
+    const audio = this.playMp3Clip('finalLoser', {
+      volume: MP3_VOLUMES.finalLoser,
+      asVoice: true,
+      onEnded: triggerEnd,
+      onError: fallback,
+    });
+    if (!audio) fallback();
+  }
+
+  playSuspenseMp3() {
+    this.stopAllMp3();
+    return this.playMp3Clip('suspense', { volume: MP3_VOLUMES.suspense });
+  }
+
   stopSuspenseMusic() {
+    this.stopTikTikLoop();
     if (this.musicStepTimer) {
       clearInterval(this.musicStepTimer);
       this.musicStepTimer = null;
@@ -220,23 +662,20 @@ class SoundFX {
   pickHeavyVoice(lang = 'hi-IN') {
     const voices = this.getVoiceList();
     const lower = lang.toLowerCase();
-    const isMaleHint = (v) =>
-      /madhur|hemant|prabhat|ravi|male|daniel|david|george|mark|richard|google हिन्दी/i.test(
-        v.name || ''
+    const isKnownFemale = (voice) =>
+      /(?:^|[^a-z])(?:female|woman|swara|neerja|kalpana|heera|lekha|zira|samantha|victoria|karen|veena|aditi|ananya|susan|jenny|aria|sonia|hazel|libby)(?:$|[^a-z])/i.test(
+        `${voice.name || ''} ${voice.voiceURI || ''}`
       );
+    const languageVoices = voices.filter((voice) => {
+      const voiceLang = String(voice.lang || '').toLowerCase();
+      return lower.startsWith('hi') ? voiceLang.startsWith('hi') : voiceLang.startsWith('en');
+    });
+    const voice = languageVoices.find(isKnownFemale) || null;
 
-    if (lower.startsWith('hi')) {
-      const hiVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('hi'));
-      return { voice: hiVoices.find(isMaleHint) || hiVoices[0] || null, isHindi: hiVoices.length > 0 };
-    }
-
-    const enInVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('en-in'));
-    if (enInVoices.length > 0) {
-      return { voice: enInVoices.find(isMaleHint) || enInVoices[0], isHindi: false };
-    }
-
-    const enVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('en'));
-    return { voice: enVoices.find(isMaleHint) || enVoices[0] || null, isHindi: false };
+    return {
+      voice,
+      isHindi: Boolean(voice && String(voice.lang || '').toLowerCase().startsWith('hi')),
+    };
   }
 
   stopCurrentAudio() {
@@ -384,9 +823,10 @@ class SoundFX {
   }
 
   /**
-   * Plays an AudioBuffer loudly through a compressor + warm male EQ at natural brisk speed.
+   * Plays an AudioBuffer at the configured speed (default 1.57x) with clear,
+   * natural studio female vocal EQ and compression.
    */
-  playDecodedBuffer(audioBuffer, { semitones = -3.4, speed = 1.16 } = {}, seqId) {
+  playDecodedBuffer(audioBuffer, { semitones = 0, speed = null } = {}, seqId) {
     return new Promise((resolve) => {
       if (seqId !== this.sequenceId || this.muted || !this.voiceEnabled) {
         resolve();
@@ -399,40 +839,48 @@ class SoundFX {
       }
 
       try {
-        const pitchRate = Math.pow(2, semitones / 12); // -3.4 semitones -> ~0.822x pitch
-        const compressRatio = speed / pitchRate;
+        const activeSpeed = speed ?? this.voiceSpeed ?? 1.57;
+        const pitchRate = Math.pow(2, semitones / 12);
+        const compressRatio = activeSpeed / pitchRate;
         const processedBuf = this.wsolaStretchBuffer(ctx, audioBuffer, compressRatio);
 
         const source = ctx.createBufferSource();
         source.buffer = processedBuf;
         source.playbackRate.value = pitchRate;
 
-        // Warm deep male vocal chest + clear studio presence
-        const lowShelf = ctx.createBiquadFilter();
-        lowShelf.type = 'lowshelf';
-        lowShelf.frequency.value = 165;
-        lowShelf.gain.value = 5.0;
+        // Warm, natural vocal body without muddy bass
+        const warmth = ctx.createBiquadFilter();
+        warmth.type = 'lowshelf';
+        warmth.frequency.value = 110;
+        warmth.gain.value = 1.5;
 
+        // Clear Hindi/English studio articulation
         const presence = ctx.createBiquadFilter();
         presence.type = 'peaking';
-        presence.frequency.value = 2600;
-        presence.Q.value = 1.1;
-        presence.gain.value = 2.5;
+        presence.frequency.value = 2800;
+        presence.Q.value = 1.0;
+        presence.gain.value = 2.8;
 
-        // Boost gain loudly through DynamicsCompressor so voice is loud & clear without clipping
+        // Gentle high rolloff to prevent sibilance
+        const highCut = ctx.createBiquadFilter();
+        highCut.type = 'lowpass';
+        highCut.frequency.value = 9500;
+        highCut.Q.value = 0.7;
+
         const boostGain = ctx.createGain();
-        boostGain.gain.value = 2.6;
+        boostGain.gain.value = 2.0;
 
         const compressor = ctx.createDynamicsCompressor();
         compressor.threshold.value = -16;
-        compressor.knee.value = 10;
-        compressor.ratio.value = 6;
-        compressor.attack.value = 0.003;
-        compressor.release.value = 0.14;
+        compressor.knee.value = 12;
+        compressor.ratio.value = 5;
+        compressor.attack.value = 0.004;
+        compressor.release.value = 0.16;
 
-        source.connect(lowShelf);
-        lowShelf.connect(presence);
-        presence.connect(boostGain);
+        source.connect(warmth);
+        warmth.connect(presence);
+        presence.connect(highCut);
+        highCut.connect(boostGain);
         boostGain.connect(compressor);
         compressor.connect(ctx.destination);
 
@@ -463,7 +911,8 @@ class SoundFX {
 
       const targetLang = item.lang || 'en-IN';
       const { voice, isHindi } = this.pickHeavyVoice(targetLang);
-      if (this.getVoiceList().length === 0 && !voice) {
+      // Never allow the browser to choose its default voice: it may be male.
+      if (!voice) {
         setTimeout(resolve, 350);
         return;
       }
@@ -490,14 +939,10 @@ class SoundFX {
       try {
         if (window.speechSynthesis.paused) window.speechSynthesis.resume();
         const utter = new SpeechSynthesisUtterance(spokenText);
-        if (voice) {
-          utter.voice = voice;
-          utter.lang = voice.lang;
-        } else {
-          utter.lang = isHindi ? 'hi-IN' : 'en-IN';
-        }
-        utter.rate = item.rate ?? 1.05;
-        utter.pitch = item.pitch ?? 0.68;
+        utter.voice = voice;
+        utter.lang = voice.lang || (isHindi ? 'hi-IN' : 'en-IN');
+        utter.rate = item.rate ?? this.voiceSpeed ?? 1.57;
+        utter.pitch = item.pitch ?? 1.05;
         utter.volume = 1.0;
         this._activeUtterances.push(utter);
         utter.onend = done;
@@ -509,7 +954,7 @@ class SoundFX {
     });
   }
 
-  async speak(text, { lang = 'hi-IN', semitones = -3.4, speed = 1.16, hinglishText } = {}) {
+  async speak(text, { lang = 'hi-IN', semitones = 0, speed = null, hinglishText } = {}) {
     if (this.muted || !this.voiceEnabled || !text) return;
     const mySeqId = ++this.sequenceId;
     this.stopCurrentAudio();
@@ -530,7 +975,7 @@ class SoundFX {
   async speakSequence(
     items,
     onDone,
-    { pauseAfterMs = 2000, mutedWaitMs = 1500, safetyMs = 24000 } = {}
+    { pauseAfterMs = 0, mutedWaitMs = 1200, safetyMs = 26000 } = {}
   ) {
     const mySeqId = ++this.sequenceId;
     this.stopCurrentAudio();
@@ -573,8 +1018,8 @@ class SoundFX {
         await this.playDecodedBuffer(
           decodedBuf,
           {
-            semitones: item.semitones ?? -3.4,
-            speed: item.speed ?? 1.16,
+            semitones: item.semitones ?? 0,
+            speed: item.speed ?? null,
           },
           mySeqId
         );
@@ -583,18 +1028,24 @@ class SoundFX {
       }
 
       if (i < items.length - 1 && !finished && mySeqId === this.sequenceId) {
-        await new Promise((r) => setTimeout(r, 250));
+        await new Promise((r) => setTimeout(r, 80));
       }
     }
 
     if (!finished && mySeqId === this.sequenceId) {
-      pauseTid = setTimeout(completeNow, pauseAfterMs);
+      if (pauseAfterMs <= 0) {
+        completeNow();
+      } else {
+        pauseTid = setTimeout(completeNow, pauseAfterMs);
+      }
     }
   }
 
   stopVoice() {
     this.sequenceId += 1;
+    this._lockCheckSession += 1;
     this.stopCurrentAudio();
+    this.stopMp3Clip();
   }
 }
 

@@ -16,6 +16,7 @@
   "license": "MIT",
   "dependencies": {
     "express": "^5.2.1",
+    "msedge-tts": "^2.1.1",
     "socket.io": "^4.8.3"
   },
   "devDependencies": {

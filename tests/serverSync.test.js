@@ -19,7 +19,15 @@ function waitForEvent(socket, event) {
 test('Real-time Socket.IO sync waits for kbc:start_clock after reading and awards ₹7 Crore after timer ends', async (t) => {
   const { server, io } = createAppServer({
     port: 0,
-    timingOverrides: { getReadyMs: 15, readingFallbackMs: 500, questionMs: 180, roundResultMs: 25 },
+    timingOverrides: {
+      getReadyMs: 15,
+      readingFallbackMs: 500,
+      questionMs: 180,
+      lockCheckMs: 25,
+      roundResultMs: 25,
+      jackpotWinMs: 25,
+      jackpotLoseMs: 25,
+    },
   });
 
   let client1 = null;

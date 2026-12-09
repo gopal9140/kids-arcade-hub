@@ -338,6 +338,26 @@ function createAppServer({ port = Number(process.env.PORT) || 3000, timingOverri
       if (typeof ack === 'function') ack(res);
     });
 
+    socket.on('kbc:use_lifeline', (payload = {}, ack) => {
+      const room = roomManager.getRoomBySocket(socket.id);
+      if (!room || !room.activeEngine || room.selectedGameId !== 'kbc') {
+        if (typeof ack === 'function') ack({ ok: false, error: 'No active KBC game.' });
+        return;
+      }
+      const res = room.activeEngine.submitLifeline(socket.id, String(payload.type || ''));
+      if (typeof ack === 'function') ack(res);
+    });
+
+    socket.on('kbc:quit_game', (_payload, ack) => {
+      const room = roomManager.getRoomBySocket(socket.id);
+      if (!room || !room.activeEngine || room.selectedGameId !== 'kbc') {
+        if (typeof ack === 'function') ack({ ok: false, error: 'No active KBC game.' });
+        return;
+      }
+      const res = room.activeEngine.submitQuit(socket.id);
+      if (typeof ack === 'function') ack(res);
+    });
+
     socket.on('kbc:ready_done', (payload = {}) => {
       const room = roomManager.getRoomBySocket(socket.id);
       if (!room || room.hostId !== socket.id || !room.activeEngine) return;
@@ -360,6 +380,12 @@ function createAppServer({ port = Number(process.env.PORT) || 3000, timingOverri
       const expectedRound = Number(payload.roundNumber);
       if (expectedRound && room.activeEngine.currentRoundIndex + 1 !== expectedRound) return;
       room.activeEngine.signalResultDone();
+    });
+
+    socket.on('kbc:jackpot_done', (payload = {}) => {
+      const room = roomManager.getRoomBySocket(socket.id);
+      if (!room || room.hostId !== socket.id || !room.activeEngine) return;
+      room.activeEngine.signalJackpotDone(Number(payload.roundNumber) || null);
     });
 
     socket.on('kbc:next', () => {
