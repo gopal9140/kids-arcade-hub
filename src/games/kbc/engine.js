@@ -318,7 +318,9 @@ class KbcGameEngine {
       responseTimeMs,
     });
 
+    const activePlayers = this.getActivePlayers();
     const isSoloImmediate = this.playerStats.size === 1;
+    const allActiveLocked = activePlayers.length > 0 && this.submissions.size >= activePlayers.length;
     const claimedMapObj = {};
     for (const [optIdx, info] of this.claimedOptions.entries()) {
       claimedMapObj[optIdx] = {
@@ -335,16 +337,26 @@ class KbcGameEngine {
       optionIndex,
       claimedOptions: claimedMapObj,
       lockedPlayerIds: Array.from(this.submissions.keys()),
-      totalPlayers: this.getActivePlayers().length,
+      totalPlayers: activePlayers.length,
       soloImmediate: isSoloImmediate,
+      allLocked: allActiveLocked,
     });
 
     if (isSoloImmediate) {
-      // Playing alone: stop question timer, play 8s Computer Mahashay lock-check & wait 8s
+      // Playing alone: stop question timer, play lock-check & reveal
       this.beginLockCheck('solo_locked');
+    } else if (allActiveLocked) {
+      // All active multiplayer players have locked answers: proceed right into lock-check
+      this.beginLockCheck('all_locked');
     }
 
-    return { accepted: true, lockedOption: optionIndex, responseTimeMs, soloImmediate: isSoloImmediate };
+    return {
+      accepted: true,
+      lockedOption: optionIndex,
+      responseTimeMs,
+      soloImmediate: isSoloImmediate,
+      allLocked: allActiveLocked,
+    };
   }
 
   submitLifeline(playerId, type) {
@@ -368,13 +380,6 @@ class KbcGameEngine {
 
     const q = this.questions[this.currentRoundIndex];
     stats.lifelines[type] = true;
-
-    const segElapsed = Math.max(0, Date.now() - this.questionSegmentStart);
-    this.accumulatedActiveMs += segElapsed;
-    this.activeQuestionRemainingMs = Math.max(1500, this.activeQuestionRemainingMs - segElapsed);
-
-    this.clearAllTimers();
-    this.phase = 'lifeline_pause';
 
     let result;
     if (type === 'fiftyFifty') {
@@ -430,6 +435,35 @@ class KbcGameEngine {
       };
     }
 
+    // Multiplayer: keep each player's lifelines & timer completely independent without interrupting others
+    if (this.playerStats.size > 1) {
+      this.emit('kbc:player_lifeline', {
+        roundNumber: this.currentRoundIndex + 1,
+        playerId,
+        playerName: stats.name,
+        type,
+        scoreboard: this.getScoreboard(),
+      });
+      return {
+        ok: true,
+        independent: true,
+        paused: false,
+        pauseMs: this.lifelinePauseMs,
+        type,
+        lifelines: { ...stats.lifelines },
+        result,
+        ...result,
+      };
+    }
+
+    // Solo mode: pause timer & audio for 5s lifeline reveal, then resume
+    const segElapsed = Math.max(0, Date.now() - this.questionSegmentStart);
+    this.accumulatedActiveMs += segElapsed;
+    this.activeQuestionRemainingMs = Math.max(1500, this.activeQuestionRemainingMs - segElapsed);
+
+    this.clearAllTimers();
+    this.phase = 'lifeline_pause';
+
     this.pendingLifeline = {
       playerId,
       playerName: stats.name,
@@ -454,6 +488,7 @@ class KbcGameEngine {
 
     return {
       ok: true,
+      independent: false,
       type,
       paused: true,
       pauseMs: this.lifelinePauseMs,
@@ -535,6 +570,9 @@ class KbcGameEngine {
         safePrizeLabel: stats.prizeLabel,
         scoreboard: this.getScoreboard(),
       });
+      if (this.phase === 'question' && this.submissions.size >= survivors.length) {
+        this.beginLockCheck('all_locked');
+      }
     }
 
     return {
@@ -589,7 +627,16 @@ class KbcGameEngine {
     this.pendingJackpotReason = reason;
 
     const q = this.questions[this.currentRoundIndex];
-    const hasWinner = Array.from(this.submissions.values()).some((s) => s.isCorrect);
+    let winnerEntry = null;
+    for (const [pid, sub] of this.submissions.entries()) {
+      if (sub.isCorrect) {
+        if (!winnerEntry || sub.responseTimeMs < winnerEntry.sub.responseTimeMs) {
+          winnerEntry = { pid, sub };
+        }
+      }
+    }
+    const hasWinner = Boolean(winnerEntry);
+    const winnerStats = winnerEntry ? this.playerStats.get(winnerEntry.pid) : null;
 
     const claimedMapObj = {};
     for (const [optIdx, info] of this.claimedOptions.entries()) {
@@ -604,6 +651,9 @@ class KbcGameEngine {
       roundNumber: this.currentRoundIndex + 1,
       totalRounds: this.questions.length,
       isWinner: hasWinner,
+      winnerId: winnerStats?.id || null,
+      winnerName: winnerStats?.name || null,
+      winnerAvatar: winnerStats?.avatar || null,
       prizeAmount: q.prizeAmount,
       prizeLabel: q.prizeLabel,
       revealBeforeEndMs: hasWinner ? 5000 : 0,

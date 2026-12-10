@@ -54,6 +54,12 @@ class SoundFX {
     this._decodedCache = new Map();
     this._activeLoopAudio = null;
     this._pausedLoopAudio = null;
+    this._tiktikRawBuf = null;
+    this._tiktikBuffer = null;
+    this._tiktikLoading = null;
+    this._tiktikNode = null;
+    this._tiktikGain = null;
+    this._preloadedAudioEls = new Map();
     this._activeClipAudio = null;
     this._pausedClipAudio = null;
     this._lifelineHoldAudio = null;
@@ -249,8 +255,83 @@ class SoundFX {
     }
   }
 
+  isTikTikPlaying() {
+    return Boolean(this._tiktikNode || this._activeLoopAudio);
+  }
+
+  setTikTikVolume(vol) {
+    const clamped = Math.max(0, Math.min(1, Number(vol) || 0));
+    if (this._tiktikGain && this.ctx) {
+      try {
+        this._tiktikGain.gain.setTargetAtTime(clamped, this.ctx.currentTime, 0.03);
+      } catch {
+        this._tiktikGain.gain.value = clamped;
+      }
+    }
+    if (this._activeLoopAudio) {
+      this._activeLoopAudio.volume = clamped;
+    }
+  }
+
+  async preloadKbcTracks() {
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+    if (typeof Audio !== 'undefined') {
+      ['tiktik', 'suspense', 'questionIntro'].forEach((key) => {
+        if (!this._preloadedAudioEls.has(key) && MP3_TRACKS[key]) {
+          const el = new Audio(MP3_TRACKS[key]);
+          el.preload = 'auto';
+          try {
+            el.load();
+          } catch {
+            // Ignore
+          }
+          this._preloadedAudioEls.set(key, el);
+        }
+      });
+    }
+    if (this._tiktikBuffer) return;
+    if (!this._tiktikLoading) {
+      this._tiktikLoading = (async () => {
+        try {
+          if (!this._tiktikRawBuf) {
+            const resp = await fetch(MP3_TRACKS.tiktik);
+            if (!resp.ok) return;
+            this._tiktikRawBuf = await resp.arrayBuffer();
+          }
+          const ctx = this.ctx;
+          if (ctx && this._tiktikRawBuf && !this._tiktikBuffer) {
+            this._tiktikBuffer = await ctx.decodeAudioData(this._tiktikRawBuf.slice(0));
+          }
+        } catch {
+          // Ignore preload failure; HTMLAudio fallback still works
+        } finally {
+          this._tiktikLoading = null;
+        }
+      })();
+    }
+    await this._tiktikLoading;
+  }
+
   stopTikTikLoop() {
     this._lockCheckSession += 1;
+    if (this._tiktikNode) {
+      try {
+        this._tiktikNode.onended = null;
+        this._tiktikNode.stop();
+        this._tiktikNode.disconnect();
+      } catch {
+        // Ignore
+      }
+      this._tiktikNode = null;
+    }
+    if (this._tiktikGain) {
+      try {
+        this._tiktikGain.disconnect();
+      } catch {
+        // Ignore
+      }
+      this._tiktikGain = null;
+    }
     if (this._activeLoopAudio) {
       try {
         this._activeLoopAudio.pause();
@@ -298,14 +379,7 @@ class SoundFX {
   pauseClockAudio() {
     this._pausedLoopAudio = null;
     this._pausedClipAudio = null;
-    if (this._activeLoopAudio && !this._activeLoopAudio.paused) {
-      try {
-        this._activeLoopAudio.pause();
-        this._pausedLoopAudio = this._activeLoopAudio;
-      } catch {
-        // Ignore
-      }
-    }
+    this.stopTikTikLoop();
     if (this._activeClipAudio && !this._activeClipAudio.paused) {
       try {
         this._activeClipAudio.pause();
@@ -325,19 +399,14 @@ class SoundFX {
     }
   }
 
-  resumeClockAudio({ isMilestone = false } = {}) {
+  resumeClockAudio({ isMilestone = false, remainingMs = null, totalMs = null } = {}) {
     this.stopLifelineHoldAudio();
     if (this.muted) return;
-    if (this._pausedLoopAudio) {
-      const loopA = this._pausedLoopAudio;
-      this._pausedLoopAudio = null;
-      this._activeLoopAudio = loopA;
-      loopA.play().catch(() => {
-        this.startTikTikLoop({ volume: isMilestone ? 0.36 : 0.78 });
-      });
-    } else {
-      this.startTikTikLoop({ volume: isMilestone ? 0.36 : 0.78 });
-    }
+    this.startTikTikLoop({
+      volume: isMilestone ? 0.36 : 0.78,
+      remainingMs,
+      totalMs,
+    });
     if (this._pausedClipAudio) {
       const clipA = this._pausedClipAudio;
       this._pausedClipAudio = null;
@@ -368,16 +437,74 @@ class SoundFX {
     return audio;
   }
 
-  startTikTikLoop({ volume = 0.78 } = {}) {
+  startTikTikLoop({ volume = 0.78, remainingMs = null, totalMs = null } = {}) {
     this.stopTikTikLoop();
     if (this.muted) return;
+
+    const totalSec = Math.max(1, (Number(totalMs) || 30000) / 1000);
+    const remSec = remainingMs != null ? Math.max(0, Number(remainingMs) / 1000) : totalSec;
+    const elapsedSec = Math.max(0, totalSec - remSec);
+
+    const ctx = this.ensureCtx();
+    if (ctx && !this._tiktikBuffer && this._tiktikRawBuf) {
+      // Decode lazily in background if preload fetched bytes before ctx was unlocked
+      this.preloadKbcTracks().catch(() => {});
+    }
+
+    if (ctx && this._tiktikBuffer && ctx.state === 'running') {
+      try {
+        const dur = this._tiktikBuffer.duration || 29.7;
+        const rate = dur >= 28 && dur <= 32 ? dur / 30 : 1;
+        const offsetSec = (elapsedSec * rate) % dur;
+
+        const source = ctx.createBufferSource();
+        source.buffer = this._tiktikBuffer;
+        source.loop = true;
+        source.playbackRate.value = rate;
+
+        const gain = ctx.createGain();
+        gain.gain.value = volume;
+
+        source.connect(gain);
+        gain.connect(ctx.destination);
+        source.start(0, offsetSec);
+
+        this._tiktikNode = source;
+        this._tiktikGain = gain;
+        return;
+      } catch {
+        this.stopTikTikLoop();
+      }
+    }
+
     if (typeof Audio === 'undefined') {
       this.startSuspenseMusic();
       return;
     }
-    const audio = new Audio(MP3_TRACKS.tiktik);
+
+    const pre = this._preloadedAudioEls.get('tiktik');
+    const audio = pre || new Audio(MP3_TRACKS.tiktik);
+    if (pre) this._preloadedAudioEls.delete('tiktik');
     audio.loop = true;
     audio.volume = volume;
+
+    const applySeekAndRate = () => {
+      const dur = Number.isFinite(audio.duration) && audio.duration > 1 ? audio.duration : 29.7;
+      const rate = dur >= 28 && dur <= 32 ? dur / 30 : 1;
+      try {
+        audio.playbackRate = rate;
+        audio.currentTime = (elapsedSec * rate) % dur;
+      } catch {
+        // Ignore seek constraints before metadata loads
+      }
+    };
+
+    if (audio.readyState >= 1) {
+      applySeekAndRate();
+    } else {
+      audio.addEventListener('loadedmetadata', applySeekAndRate, { once: true });
+    }
+
     this._activeLoopAudio = audio;
     audio.play().catch(() => {
       if (this._activeLoopAudio === audio) {
@@ -419,13 +546,9 @@ class SoundFX {
   }
 
   playCautionMp3() {
-    if (this._activeLoopAudio) {
-      this._activeLoopAudio.volume = 0.18;
-    }
+    this.setTikTikVolume(0.18);
     const restoreLoop = () => {
-      if (this._activeLoopAudio) {
-        this._activeLoopAudio.volume = 0.36;
-      }
+      this.setTikTikVolume(0.36);
     };
     const fallback = () => {
       restoreLoop();

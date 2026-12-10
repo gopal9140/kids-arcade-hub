@@ -2711,3 +2711,189 @@ select:focus {
   .tt-board { width: min(86vw, 330px); gap: 8px; }
   .tt-cell { border-radius: 14px; }
 }
+
+/* ===================================================
+   APP UPDATE LINK, WEBSITE FOOTER & INSTALL MODAL
+   =================================================== */
+@media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui) {
+  .hide-in-pwa {
+    display: none !important;
+  }
+}
+
+.is-standalone-app .hide-in-pwa {
+  display: none !important;
+}
+
+.home-app-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.app-link-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  background: rgba(14, 165, 233, 0.14);
+  color: #e0f2fe;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.app-link-pill:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(14, 165, 233, 0.24);
+}
+.app-link-pill.has-update {
+  border-color: var(--gold);
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.28), rgba(245, 158, 11, 0.28));
+  color: #fef08a;
+  box-shadow: 0 0 14px rgba(246, 196, 83, 0.28);
+}
+.app-version-pill {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(8, 10, 32, 0.52);
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.site-footer {
+  position: relative;
+  z-index: 2;
+  max-width: 1240px;
+  margin: 4px auto 26px;
+  padding: 0 16px;
+}
+.site-footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  border-radius: var(--radius-lg);
+  background: rgba(13, 15, 42, 0.88);
+  border: 1px solid var(--border);
+}
+.site-footer-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.9rem;
+}
+.site-footer-brand .muted {
+  font-size: 0.78rem;
+}
+.footer-menu {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.footer-menu-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(27, 29, 72, 0.78);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.footer-menu-link:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--gold);
+}
+.footer-download-btn {
+  border-color: rgba(246, 196, 83, 0.45);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(234, 179, 8, 0.16));
+  color: var(--gold-bright);
+}
+.footer-menu-link.has-update {
+  border-color: var(--gold);
+  color: #fef08a;
+}
+
+.app-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(4, 5, 18, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.app-modal {
+  width: min(460px, 100%);
+  border: 1.5px solid var(--border-gold);
+}
+.app-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.app-modal-head h3 {
+  margin: 0;
+  font-size: 1.12rem;
+}
+.install-steps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 14px 0 16px;
+}
+.install-step-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 11px 13px;
+  border-radius: var(--radius-md);
+  background: rgba(27, 29, 72, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  font-size: 0.86rem;
+}
+.app-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .site-footer {
+    padding: 0 10px;
+    margin-bottom: 18px;
+  }
+  .site-footer-inner {
+    padding: 13px 14px;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .footer-menu {
+    width: 100%;
+  }
+  .footer-menu-link {
+    font-size: 0.78rem;
+    padding: 7px 11px;
+  }
+}
