@@ -30,6 +30,8 @@ body {
   padding: 0;
   min-height: 100%;
   overflow-x: clip;
+  overscroll-behavior: none;
+  overscroll-behavior-y: none;
 }
 
 body {
@@ -1741,6 +1743,7 @@ select:focus {
   top: 74px;
   max-height: calc(100vh - 90px);
   overflow: auto;
+  overscroll-behavior: contain;
   background: linear-gradient(180deg, rgba(19, 16, 61, 0.98), rgba(7, 8, 31, 0.99));
   border: 1.5px solid var(--border-gold);
   border-radius: var(--radius-lg);
@@ -2378,6 +2381,8 @@ select:focus {
   height: 100%;
   pointer-events: none;
   z-index: 45;
+  display: none;
+  transform: translateZ(0);
 }
 .money-rain-layer {
   position: fixed;
@@ -2386,15 +2391,16 @@ select:focus {
   height: 100%;
   pointer-events: none;
   overflow: hidden;
+  contain: strict;
   z-index: 46;
 }
 .money-bill {
   position: absolute;
   top: -64px;
-  font-size: 1.85rem;
+  font-size: 1.7rem;
   font-weight: 900;
-  will-change: transform, opacity;
-  animation: moneyFallDown var(--dur, 4s) linear var(--delay, 0s) forwards;
+  backface-visibility: hidden;
+  animation: moneyFallDown var(--dur, 3.6s) linear var(--delay, 0s) forwards;
 }
 .money-note-chip {
   display: inline-block;
