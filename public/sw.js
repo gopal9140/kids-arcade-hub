@@ -1,4 +1,4 @@
-const CACHE_NAME = 'khelmanch-live-v1';
+const CACHE_NAME = 'khelmanch-live-v2';
 const SHELL_ASSETS = [
   '/',
   '/index.html',

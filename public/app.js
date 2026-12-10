@@ -43,6 +43,11 @@ const state = {
   claimedOptions: {},
   latestScoreboard: [],
   latestLockedIds: new Set(),
+  currentScreen: 'home',
+  ignoreNextPopCount: 0,
+  confettiRafId: null,
+  fireworkBurstTimers: [],
+  moneyRainCleanupTimer: null,
 };
 
 const els = {
@@ -212,18 +217,93 @@ function setHostSpeaking(isSpeaking) {
   els.kbcVoiceWave.classList.toggle('hidden', !isSpeaking);
 }
 
-function toggleKbcLadderDrawer(forceOpen) {
+function isStandaloneApp() {
+  return Boolean(
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true ||
+      String(document.referrer || '').startsWith('android-app://')
+  );
+}
+
+function pushHomeGuard(force = false) {
+  if (!window.history?.pushState) return;
+  const st = window.history.state || {};
+  if (force || st.kmScreen !== 'home' || !st.kmGuard) {
+    window.history.pushState({ kmScreen: 'home', kmGuard: true }, '', window.location.href);
+  }
+}
+
+function syncHistoryOnScreenChange(prevScreen, nextScreen) {
+  if (!window.history?.pushState) return;
+  const currentState = window.history.state || {};
+
+  if (nextScreen === 'home') {
+    if (currentState.kmScreen !== 'home') {
+      window.history.replaceState({ kmScreen: 'home', kmGuard: true }, '', window.location.href);
+    }
+    return;
+  }
+
+  if (currentState.kmScreen === nextScreen && !currentState.kmDrawer) {
+    return;
+  }
+
+  if (prevScreen === 'home' && nextScreen === 'lobby') {
+    window.history.pushState({ kmScreen: 'lobby' }, '', window.location.href);
+    return;
+  }
+
+  if (
+    nextScreen === 'lobby' &&
+    (prevScreen === 'kbc' || prevScreen === 'chor_sipahi' || prevScreen === 'tiktak' || prevScreen === 'podium')
+  ) {
+    if (currentState.kmScreen !== 'lobby') {
+      window.history.replaceState({ kmScreen: 'lobby' }, '', window.location.href);
+    }
+    return;
+  }
+
+  window.history.pushState({ kmScreen: nextScreen }, '', window.location.href);
+}
+
+function performLeaveRoom() {
+  clearTimers();
+  stopCelebrationCanvas();
+  stopMoneyRain();
+  stopCsMic({ notifyServer: true });
+  cleanupCsRtc();
+  window.soundFX.stopAllMp3();
+  window.soundFX.stopSuspenseMusic();
+  window.soundFX.stopVoice();
+  setHostSpeaking(false);
+  state.room = null;
+  showScreen('home');
+  state.socket?.emit('room:leave', {});
+}
+
+function toggleKbcLadderDrawer(forceOpen, { skipHistory = false } = {}) {
   if (!els.kbcLadderPanel) return;
-  const open =
-    typeof forceOpen === 'boolean'
-      ? forceOpen
-      : !els.kbcLadderPanel.classList.contains('is-open');
+  const wasOpen = els.kbcLadderPanel.classList.contains('is-open');
+  const open = typeof forceOpen === 'boolean' ? forceOpen : !wasOpen;
   els.kbcLadderPanel.classList.toggle('is-open', open);
   els.kbcLadderBackdrop?.classList.toggle('hidden', !open);
   els.kbcLadderToggleBtn?.setAttribute('aria-expanded', open ? 'true' : 'false');
+
+  if (skipHistory || wasOpen === open || !window.history?.pushState) return;
+  if (open && state.currentScreen === 'kbc') {
+    if (!window.history.state?.kmDrawer) {
+      window.history.pushState({ kmScreen: 'kbc', kmDrawer: true }, '', window.location.href);
+    }
+  } else if (!open && window.history.state?.kmDrawer) {
+    state.ignoreNextPopCount += 1;
+    window.history.back();
+  }
 }
 
 function showScreen(name) {
+  const prevScreen = state.currentScreen;
+  state.currentScreen = name;
+
   els.homeScreen.classList.toggle('hidden', name !== 'home');
   els.lobbyScreen.classList.toggle('hidden', name !== 'lobby');
   els.kbcScreen.classList.toggle('hidden', name !== 'kbc');
@@ -237,7 +317,7 @@ function showScreen(name) {
   els.voiceSpeedSelect?.classList.toggle('hidden', hideHostVoiceOption);
 
   if (name !== 'kbc') {
-    toggleKbcLadderDrawer(false);
+    toggleKbcLadderDrawer(false, { skipHistory: true });
     window.soundFX.stopSuspenseMusic();
     setHostSpeaking(false);
   }
@@ -247,6 +327,10 @@ function showScreen(name) {
   if (name === 'chor_sipahi' || name === 'tiktak') {
     syncCsVoiceIndicators();
     resumeCsRemoteAudios();
+  }
+
+  if (prevScreen !== name) {
+    syncHistoryOnScreenChange(prevScreen, name);
   }
 }
 
@@ -1191,119 +1275,185 @@ function renderCsCourt() {
   });
 }
 
+function stopCelebrationCanvas() {
+  if (state.confettiRafId) {
+    cancelAnimationFrame(state.confettiRafId);
+    state.confettiRafId = null;
+  }
+  if (state.fireworkBurstTimers.length) {
+    state.fireworkBurstTimers.forEach((tid) => clearTimeout(tid));
+    state.fireworkBurstTimers = [];
+  }
+  const canvas = els.confettiCanvas;
+  if (canvas) {
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    canvas.style.display = 'none';
+  }
+}
+
 function launchConfetti() {
   const canvas = els.confettiCanvas;
+  if (!canvas) return;
   const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  stopCelebrationCanvas();
+  canvas.style.display = 'block';
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
 
+  const isMobile = window.innerWidth <= 768;
+  const count = isMobile ? 44 : 72;
   const colors = ['#f6c453', '#38bdf8', '#a855f7', '#22c55e', '#fb923c', '#f43f5e'];
-  const pieces = Array.from({ length: 90 }, () => ({
+  const pieces = Array.from({ length: count }, () => ({
     x: Math.random() * canvas.width,
-    y: Math.random() * -canvas.height * 0.4,
-    w: 7 + Math.random() * 6,
-    h: 10 + Math.random() * 8,
+    y: Math.random() * -canvas.height * 0.35 - 12,
+    w: 7 + Math.random() * 5,
+    h: 9 + Math.random() * 6,
     color: colors[Math.floor(Math.random() * colors.length)],
-    vy: 2.5 + Math.random() * 4.5,
-    vx: (Math.random() - 0.5) * 3,
+    vy: 3.0 + Math.random() * 4.2,
+    vx: (Math.random() - 0.5) * 2.6,
     rot: Math.random() * Math.PI * 2,
-    vrot: (Math.random() - 0.5) * 0.2,
+    vrot: (Math.random() - 0.5) * 0.16,
   }));
 
-  let frame = 0;
-  function tick() {
+  const startTime = performance.now();
+  let lastTime = startTime;
+  const totalMs = 2400;
+
+  function tick(now) {
+    const dt = Math.min((now - lastTime) / 16.667, 2.5);
+    lastTime = now;
+    const elapsed = now - startTime;
+    const fadeAlpha = elapsed > totalMs - 450 ? Math.max(0, (totalMs - elapsed) / 450) : 1;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    for (const p of pieces) {
-      p.x += p.vx;
-      p.y += p.vy;
-      p.rot += p.vrot;
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
-      ctx.restore();
+    ctx.globalAlpha = fadeAlpha;
+
+    let anyVisible = false;
+    for (let i = 0; i < pieces.length; i++) {
+      const p = pieces[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.rot += p.vrot * dt;
+      if (p.y < canvas.height + 24) {
+        anyVisible = true;
+        const cos = Math.cos(p.rot);
+        const sin = Math.sin(p.rot);
+        ctx.setTransform(cos, sin, -sin, cos, p.x, p.y);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w * 0.5, -p.h * 0.5, p.w, p.h);
+      }
     }
-    frame++;
-    if (frame < 130) {
-      requestAnimationFrame(tick);
+
+    if (elapsed < totalMs && anyVisible && fadeAlpha > 0) {
+      state.confettiRafId = requestAnimationFrame(tick);
     } else {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      stopCelebrationCanvas();
     }
   }
-  requestAnimationFrame(tick);
+  state.confettiRafId = requestAnimationFrame(tick);
 }
 
 function launchFirecrackers() {
   const canvas = els.confettiCanvas;
+  if (!canvas) return;
   const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  stopCelebrationCanvas();
+  canvas.style.display = 'block';
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
 
+  const isMobile = window.innerWidth <= 768;
+  const burstCount = isMobile ? 6 : 7;
+  const sparksPerBurst = isMobile ? 24 : 34;
   const palette = ['#fde047', '#fb7185', '#38bdf8', '#22c55e', '#f97316', '#e879f9', '#ffffff'];
   const sparks = [];
 
   const spawnBurst = (cx, cy) => {
     const baseColor = palette[Math.floor(Math.random() * palette.length)];
-    for (let i = 0; i < 48; i++) {
-      const angle = (Math.PI * 2 * i) / 48 + (Math.random() - 0.5) * 0.14;
-      const speed = 2.4 + Math.random() * 6.4;
+    for (let i = 0; i < sparksPerBurst; i++) {
+      const angle = (Math.PI * 2 * i) / sparksPerBurst + (Math.random() - 0.5) * 0.14;
+      const speed = 2.6 + Math.random() * 5.8;
       sparks.push({
         x: cx,
         y: cy,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
         alpha: 1,
-        decay: 0.014 + Math.random() * 0.012,
-        radius: 2.2 + Math.random() * 2.8,
+        decay: 0.016 + Math.random() * 0.012,
+        radius: 2.2 + Math.random() * 2.4,
         color: i % 3 === 0 ? '#ffffff' : baseColor,
       });
     }
   };
 
-  for (let b = 0; b < 8; b++) {
-    setTimeout(() => {
+  for (let b = 0; b < burstCount; b++) {
+    const tid = setTimeout(() => {
       const cx = canvas.width * (0.16 + Math.random() * 0.68);
-      const cy = canvas.height * (0.16 + Math.random() * 0.45);
+      const cy = canvas.height * (0.16 + Math.random() * 0.44);
       spawnBurst(cx, cy);
     }, b * 360);
+    state.fireworkBurstTimers.push(tid);
   }
 
-  let frame = 0;
-  function tick() {
+  const startTime = performance.now();
+  let lastTime = startTime;
+
+  function tick(now) {
+    const dt = Math.min((now - lastTime) / 16.667, 2.5);
+    lastTime = now;
+    const elapsed = now - startTime;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+
     for (let i = sparks.length - 1; i >= 0; i--) {
       const s = sparks[i];
-      s.x += s.vx;
-      s.y += s.vy;
-      s.vy += 0.09; // gravity
-      s.vx *= 0.985;
-      s.alpha -= s.decay;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.vy += 0.09 * dt;
+      const drag = Math.pow(0.985, dt);
+      s.vx *= drag;
+      s.alpha -= s.decay * dt;
       if (s.alpha <= 0) {
         sparks.splice(i, 1);
         continue;
       }
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, s.alpha);
       ctx.fillStyle = s.color;
-      ctx.shadowBlur = 12;
-      ctx.shadowColor = s.color;
+      // Soft halo + bright core avoids costly per-frame shadowBlur on mobile GPUs
+      ctx.globalAlpha = s.alpha * 0.26;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.radius * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = s.alpha;
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
     }
-    frame++;
-    if (frame < 240 || sparks.length > 0) {
-      requestAnimationFrame(tick);
+
+    if (elapsed < 3800 || sparks.length > 0) {
+      state.confettiRafId = requestAnimationFrame(tick);
     } else {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      stopCelebrationCanvas();
     }
   }
-  requestAnimationFrame(tick);
+  state.confettiRafId = requestAnimationFrame(tick);
 }
 
 function stopMoneyRain() {
+  if (state.moneyRainCleanupTimer) {
+    clearTimeout(state.moneyRainCleanupTimer);
+    state.moneyRainCleanupTimer = null;
+  }
   if (els.moneyRainLayer) {
     els.moneyRainLayer.innerHTML = '';
     els.moneyRainLayer.classList.add('hidden');
@@ -1315,8 +1465,12 @@ function startMoneyRain() {
   stopMoneyRain();
   els.moneyRainLayer.classList.remove('hidden');
 
+  const isMobile = window.innerWidth <= 768;
+  const count = isMobile ? 22 : 36;
   const items = ['💵', '💸', '🪙', '₹500', '₹7 Cr', '₹2000'];
-  for (let i = 0; i < 60; i++) {
+  const frag = document.createDocumentFragment();
+
+  for (let i = 0; i < count; i++) {
     const el = document.createElement('div');
     el.className = 'money-bill';
     const token = items[i % items.length];
@@ -1325,13 +1479,15 @@ function startMoneyRain() {
     } else {
       el.textContent = token;
     }
-    el.style.left = `${2 + Math.random() * 92}%`;
-    el.style.setProperty('--dur', `${2.8 + Math.random() * 2.4}s`);
-    el.style.setProperty('--delay', `${(Math.random() * 2.6).toFixed(2)}s`);
-    el.style.setProperty('--drift', `${Math.round((Math.random() - 0.5) * 140)}px`);
-    el.style.setProperty('--spin', `${Math.round((Math.random() - 0.5) * 620)}deg`);
-    els.moneyRainLayer.appendChild(el);
+    el.style.left = `${2 + Math.random() * 90}%`;
+    el.style.setProperty('--dur', `${(2.6 + Math.random() * 1.8).toFixed(2)}s`);
+    el.style.setProperty('--delay', `${(Math.random() * 1.9).toFixed(2)}s`);
+    el.style.setProperty('--drift', `${Math.round((Math.random() - 0.5) * 110)}px`);
+    el.style.setProperty('--spin', `${Math.round((Math.random() - 0.5) * 420)}deg`);
+    frag.appendChild(el);
   }
+  els.moneyRainLayer.appendChild(frag);
+  state.moneyRainCleanupTimer = setTimeout(stopMoneyRain, 6500);
 }
 
 function renderTikTakPlayerCard(cardEl, player, isActive, sym) {
@@ -1508,6 +1664,8 @@ function connectSocket() {
 
   socket.on('room:kicked', (data) => {
     clearTimers();
+    stopCelebrationCanvas();
+    stopMoneyRain();
     window.soundFX.stopSuspenseMusic();
     window.soundFX.stopVoice();
     setHostSpeaking(false);
@@ -1518,6 +1676,9 @@ function connectSocket() {
 
   socket.on('room:back_to_lobby', () => {
     clearTimers();
+    stopCelebrationCanvas();
+    stopMoneyRain();
+    window.soundFX.stopAllMp3();
     window.soundFX.stopSuspenseMusic();
     window.soundFX.stopVoice();
     setHostSpeaking(false);
@@ -2756,18 +2917,7 @@ function bindEvents() {
   });
 
   els.leaveRoomBtn.addEventListener('click', () => {
-    clearTimers();
-    stopMoneyRain();
-    stopCsMic({ notifyServer: true });
-    cleanupCsRtc();
-    window.soundFX.stopAllMp3();
-    window.soundFX.stopSuspenseMusic();
-    window.soundFX.stopVoice();
-    setHostSpeaking(false);
-    state.socket.emit('room:leave', {}, () => {
-      state.room = null;
-      showScreen('home');
-    });
+    performLeaveRoom();
   });
 
   els.copyCodeBtn.addEventListener('click', () => {
@@ -2913,18 +3063,101 @@ function bindEvents() {
   els.kbcLadderBackdrop?.addEventListener('click', () => toggleKbcLadderDrawer(false));
 
   els.playAgainBtn.addEventListener('click', () => {
+    stopCelebrationCanvas();
     stopMoneyRain();
     window.soundFX.ensureCtx();
     state.socket.emit('room:start_game');
   });
 
   els.backToLobbyBtn.addEventListener('click', () => {
+    stopCelebrationCanvas();
     stopMoneyRain();
     state.socket.emit('room:return_to_lobby');
   });
 }
 
+function initAppNavigation() {
+  if (window.history?.replaceState && window.history?.pushState) {
+    window.history.replaceState({ kmScreen: 'home', kmRoot: true }, '', window.location.href);
+    window.history.pushState({ kmScreen: 'home', kmGuard: true }, '', window.location.href);
+
+    // Arm a user-activated guard entry once on first interaction so mobile browsers keep Back on home
+    let armedAfterGesture = false;
+    const armGuardOnce = () => {
+      if (armedAfterGesture) return;
+      armedAfterGesture = true;
+      window.removeEventListener('pointerdown', armGuardOnce);
+      window.removeEventListener('keydown', armGuardOnce);
+      if (state.currentScreen === 'home' && !window.history.state?.kmGestureGuard) {
+        window.history.pushState(
+          { kmScreen: 'home', kmGuard: true, kmGestureGuard: true },
+          '',
+          window.location.href
+        );
+      }
+    };
+    window.addEventListener('pointerdown', armGuardOnce, { passive: true });
+    window.addEventListener('keydown', armGuardOnce);
+
+    window.addEventListener('popstate', () => {
+      if (state.ignoreNextPopCount > 0) {
+        state.ignoreNextPopCount -= 1;
+        return;
+      }
+
+      if (state.currentScreen === 'home') {
+        pushHomeGuard(true);
+        return;
+      }
+
+      if (
+        state.currentScreen === 'kbc' &&
+        els.kbcLadderPanel?.classList.contains('is-open')
+      ) {
+        toggleKbcLadderDrawer(false, { skipHistory: true });
+        return;
+      }
+
+      if (state.currentScreen === 'lobby') {
+        performLeaveRoom();
+        return;
+      }
+
+      if (
+        state.currentScreen === 'kbc' ||
+        state.currentScreen === 'chor_sipahi' ||
+        state.currentScreen === 'tiktak' ||
+        state.currentScreen === 'podium'
+      ) {
+        if (isHost() && state.room && state.socket?.connected) {
+          stopMoneyRain();
+          window.soundFX.stopAllMp3();
+          state.socket.emit('room:return_to_lobby', {}, (res) => {
+            if (!res?.ok) performLeaveRoom();
+          });
+        } else {
+          performLeaveRoom();
+        }
+        return;
+      }
+
+      performLeaveRoom();
+    });
+  }
+
+  // Prevent accidental keyboard refresh shortcuts when installed as an app (APK/PWA)
+  window.addEventListener('keydown', (e) => {
+    if (!isStandaloneApp()) return;
+    const isRefreshCombo =
+      e.key === 'F5' || ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'r');
+    if (isRefreshCombo) {
+      e.preventDefault();
+    }
+  });
+}
+
 async function init() {
+  initAppNavigation();
   renderAvatarPicker();
   bindEvents();
   connectSocket();
