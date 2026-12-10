@@ -1,0 +1,46 @@
+{
+  "packageId": "com.khelmanch.live",
+  "host": "khelmanch-live.onrender.com",
+  "name": "KhelManch Live",
+  "launcherName": "KhelManch",
+  "display": "standalone",
+  "themeColor": "#0B0C29",
+  "themeColorDark": "#07081C",
+  "navigationColor": "#07081C",
+  "navigationColorDark": "#07081C",
+  "navigationDividerColor": "#07081C",
+  "navigationDividerColorDark": "#07081C",
+  "backgroundColor": "#07081C",
+  "enableNotifications": false,
+  "startUrl": "/?source=twa",
+  "iconUrl": "https://khelmanch-live.onrender.com/icons/icon-512.png",
+  "maskableIconUrl": "https://khelmanch-live.onrender.com/icons/icon-maskable-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "khelmanch"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://khelmanch-live.onrender.com/manifest.json",
+  "fallbackType": "customtabs",
+  "features": {
+    "playBilling": {
+      "enabled": false
+    }
+  },
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://khelmanch-live.onrender.com/",
+  "minSdkVersion": 21,
+  "orientation": "default",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": []
+}

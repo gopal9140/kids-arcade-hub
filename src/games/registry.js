@@ -26,12 +26,12 @@ const GAMES = {
   },
   chor_sipahi: {
     id: 'chor_sipahi',
-    title: 'Raja Mantri Chor Sipahi',
+    title: 'Raja Bajeer Chor Sipahi',
     subtitle: '4-Player Chit Classic',
     icon: '👑',
     color: '#9b5de5',
     description:
-      'Secret chits are dealt! Raja reveals, and Mantri must catch the Chor before time runs out.',
+      'Secret chits are dealt! Raja reveals, and Bajeer must catch the Chor before time runs out.',
     minPlayers: 4,
     maxPlayers: 4,
     supportsSinglePlayer: true, // via 3 AI bots filling slots

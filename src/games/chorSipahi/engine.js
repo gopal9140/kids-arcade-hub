@@ -1,6 +1,6 @@
 const ROLES = {
   raja: { key: 'raja', label: 'Raja', labelHi: 'राजा', icon: '👑', points: 1000 },
-  mantri: { key: 'mantri', label: 'Mantri', labelHi: 'मंत्री', icon: '📜', points: 800 },
+  mantri: { key: 'mantri', label: 'Bajeer', labelHi: 'बजीर', icon: '📜', points: 800 },
   sipahi: { key: 'sipahi', label: 'Sipahi', labelHi: 'सिपाही', icon: '🛡️', points: 500 },
   chor: { key: 'chor', label: 'Chor', labelHi: 'चोर', icon: '🥷', points: 0 },
 };
@@ -11,7 +11,7 @@ const BLUFF_PRESETS = {
   innocent: { text: '😇 Main Sipahi hoon, sach mein!', textHi: '😇 मैं सिपाही हूँ, सच में!' },
   pointing: { text: '👉 Dusra wala pakka Chor hai!', textHi: '👉 दूसरा वाला पक्का चोर है!' },
   nervous: { text: '🤔 Mujh par shaq mat karo!', textHi: '🤔 मुझ पर शक मत करो!' },
-  hurry: { text: '⏱️ Jaldi pakdo Mantri ji!', textHi: '⏱️ जल्दी पकड़ो मंत्री जी!' },
+  hurry: { text: '⏱️ Jaldi pakdo Bajeer ji!', textHi: '⏱️ जल्दी पकड़ो बजीर जी!' },
 };
 
 const BOT_MANTRI_ACCURACY = {
@@ -283,7 +283,7 @@ class ChorSipahiEngine {
     }
     const mantriId = this.findPlayerByRole('mantri');
     if (playerId !== mantriId) {
-      return { accepted: false, reason: 'Only the Mantri can catch the Chor!' };
+      return { accepted: false, reason: 'Only the Bajeer can catch the Chor!' };
     }
     if (!this.suspectIds.includes(suspectId)) {
       return { accepted: false, reason: 'Pick one of the two mystery suspects!' };

@@ -3,7 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Kids Arcade Hub — Live Multiplayer Game Studio</title>
+    <meta name="theme-color" content="#0b0c29" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="KhelManch Live" />
+    <meta name="description" content="KhelManch Live — Play KBC Speed Quiz, Raja Bajeer Chor Sipahi & Tik Tak Toe live with friends or AI bots." />
+    <title>KhelManch Live — Multiplayer Quiz &amp; Party Studio</title>
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" href="/images/khelmanch-logo.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -15,10 +23,10 @@
 
     <header class="topbar">
       <div class="brand">
-        <span class="brand-logo" aria-hidden="true">🎮</span>
+        <img class="brand-logo" src="/images/khelmanch-logo.svg" alt="KhelManch Live Logo" />
         <div class="brand-copy">
-          <h1>Kids Arcade Hub</h1>
-          <p class="brand-sub">Live Studio Games — Solo, AI Bots &amp; Friends</p>
+          <h1>KhelManch Live</h1>
+          <p class="brand-sub">Live Quiz, Royal Court &amp; 1v1 Studio</p>
         </div>
       </div>
       <nav class="topbar-actions" aria-label="Audio and Room Controls">
@@ -50,12 +58,12 @@
       <section id="homeScreen" class="screen home-screen">
         <section class="home-hero" aria-labelledby="homeHeroTitle">
           <div class="home-hero-copy">
-            <span class="home-eyebrow"><span class="live-dot"></span> LIVE MULTIPLAYER GAME STUDIO</span>
-            <h2 id="homeHeroTitle">Think fast.<br /><span>Play big.</span></h2>
-            <p>Pick your game, invite friends with a 4-letter code or play with smart AI bots across KBC, Raja Mantri, and Tik Tak Toe.</p>
+            <span class="home-eyebrow"><span class="live-dot"></span> KHELMANCH LIVE • GAME STUDIO</span>
+            <h2 id="homeHeroTitle">Think fast.<br /><span>Rule the stage.</span></h2>
+            <p>Step onto KhelManch Live — invite friends with a 4-letter code or play solo with smart AI across KBC, Raja Bajeer, and Tik Tak Toe.</p>
             <div class="home-proof-row">
               <span>🏆 KBC ₹7 Crore Hot Seat</span>
-              <span>👑 Raja Mantri + Voice</span>
+              <span>👑 Raja Bajeer + Voice</span>
               <span>⚡ Tik Tak Toe 1v1</span>
             </div>
           </div>
@@ -254,7 +262,7 @@
             </div>
 
             <div class="card lobby-settings-card hidden" id="chorSipahiSettingsCard">
-              <h3>👑 Raja Mantri Settings</h3>
+              <h3>👑 Raja Bajeer Settings</h3>
               <div class="settings-form">
                 <label>
                   Rounds
@@ -496,95 +504,55 @@
         </div>
       </section>
 
-      <!-- SCREEN 3B: RAJA MANTRI CHOR SIPAHI ROYAL COURT -->
+      <!-- SCREEN 3B: RAJA MANTRI CHOR SIPAHI REAL-LIFE TABLETOP -->
       <section id="chorSipahiScreen" class="screen hidden cs-arena">
-        <div class="cs-header card">
-          <div class="cs-header-main">
-            <div class="kbc-show-title">👑 RAJA MANTRI CHOR SIPAHI</div>
-            <div class="kbc-meta-badges">
-              <span id="csRoundBadge" class="kbc-tag">Round 1 / 5</span>
-              <span id="csPhaseBadge" class="kbc-tag kbc-prize-tag">SHUFFLING CHITS</span>
-            </div>
+        <div class="cs-topbar card">
+          <div class="cs-topbar-left">
+            <span id="csRoundBadge" class="kbc-tag">Round 1 / 5</span>
+            <button
+              id="csMicToggleBtn"
+              class="btn btn-pill cs-mic-btn"
+              type="button"
+              data-voice-mic-btn
+              aria-pressed="false"
+            >
+              🎤 Mic Off
+            </button>
+            <span id="csMicWave" class="cs-mic-wave" data-voice-wave aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span>
+            </span>
           </div>
           <div class="cs-secret-inline" id="csSecretBanner">
             <div class="cs-chit-pill">
               <span id="csMyChitIcon" class="cs-chit-icon">📜</span>
-              <div class="cs-chit-copy">
-                <div class="cs-chit-eyebrow">YOUR SECRET PARCHI</div>
-                <div id="csMyChitTitle" class="cs-chit-title">Waiting for chit...</div>
-              </div>
+              <span id="csMyChitTitle" class="cs-chit-title">...</span>
             </div>
             <button id="csToggleHideBtn" class="btn btn-pill btn-ghost" type="button">
-              🙈 Hide
+              🙈
             </button>
           </div>
         </div>
 
-        <div class="cs-voice-bar card" id="csVoiceBar">
-          <button
-            id="csMicToggleBtn"
-            class="btn btn-pill cs-mic-btn"
-            type="button"
-            data-voice-mic-btn
-            aria-pressed="false"
-          >
-            🎤 Mic Off
-          </button>
-          <div id="csVoiceWaveBox" class="cs-voice-wave-box" aria-live="polite">
-            <span id="csMicWave" class="cs-mic-wave" data-voice-wave aria-hidden="true">
-              <span></span><span></span><span></span><span></span><span></span>
-            </span>
-            <span id="csMicStatusText" class="cs-mic-status" data-voice-status>
-              Mic Off — Tap to turn on voice chat
-            </span>
-          </div>
-          <button
-            id="csVoiceMutePeersBtn"
-            class="btn btn-pill btn-ghost cs-voice-listen-btn"
-            type="button"
-            data-voice-mute-btn
-            aria-pressed="false"
-            title="Mute or unmute other players' voices"
-          >
-            🔊 Voices On
-          </button>
-        </div>
-
-        <!-- Primary Action Callout -->
-        <div id="csActionCard" class="cs-action-card">
-          <div id="csBannerMessage" class="cs-action-text">
-            Shuffling 4 secret chits...
-          </div>
-          <button id="csDeclareRajaBtn" class="btn btn-primary btn-lg cs-raja-cta hidden" type="button">
-            👑 Tap to Reveal: Mera Mantri Kaun?
-          </button>
-        </div>
-
-        <!-- Tossing Parchis Animation Stage -->
+        <!-- Tossing 4 Parchis Animation Stage -->
         <div id="csTossStage" class="cs-toss-stage hidden" aria-hidden="true">
-          <div class="cs-parchi p1">📜<span>PARCHI</span></div>
-          <div class="cs-parchi p2">📜<span>PARCHI</span></div>
-          <div class="cs-parchi p3">📜<span>PARCHI</span></div>
-          <div class="cs-parchi p4">📜<span>PARCHI</span></div>
+          <div class="cs-parchi p1">📜</div>
+          <div class="cs-parchi p2">📜</div>
+          <div class="cs-parchi p3">📜</div>
+          <div class="cs-parchi p4">📜</div>
         </div>
 
-        <!-- Known Roles Strip -->
-        <div id="csKnownRow" class="cs-known-row hidden"></div>
+        <!-- Raja Tap Action Button (Only visible to Raja in raja_reveal phase) -->
+        <button id="csDeclareRajaBtn" class="btn btn-primary btn-lg cs-raja-cta hidden" type="button">
+          👑 Mera Bajeer Kaun?
+        </button>
 
-        <!-- Suspects / Court Cards -->
+        <!-- All 4 Seats / Players Around the Table Together -->
         <div id="csCourtGrid" class="cs-court-grid"></div>
 
-        <div id="csRoundResultBox" class="card cs-result-box hidden">
-          <h3 id="csResultHeadline">Round Result</h3>
-          <p id="csResultSub" class="muted"></p>
+        <div class="cs-next-wrap">
           <button id="csNextRoundBtn" class="btn btn-primary btn-lg hidden" type="button">
-            Next Round ➡️
+            Next ➡️
           </button>
-        </div>
-
-        <div class="cs-bluff-bar card">
-          <span class="cs-bluff-label">💬 Quick Clue / Bluff</span>
-          <div id="csBluffButtons" class="cs-bluff-grid"></div>
         </div>
       </section>
 
@@ -598,36 +566,20 @@
               <span id="ttModeBadge" class="kbc-tag kbc-prize-tag">🎯 CLASSIC 3×3</span>
             </div>
           </div>
-        </div>
-
-        <div class="cs-voice-bar card" id="ttVoiceBar">
-          <button
-            id="ttMicToggleBtn"
-            class="btn btn-pill cs-mic-btn"
-            type="button"
-            data-voice-mic-btn
-            aria-pressed="false"
-          >
-            🎤 Mic Off
-          </button>
-          <div class="cs-voice-wave-box" aria-live="polite">
+          <div class="tt-mic-cluster" id="ttVoiceBar">
+            <button
+              id="ttMicToggleBtn"
+              class="btn btn-pill cs-mic-btn"
+              type="button"
+              data-voice-mic-btn
+              aria-pressed="false"
+            >
+              🎤 Mic Off
+            </button>
             <span id="ttMicWave" class="cs-mic-wave" data-voice-wave aria-hidden="true">
               <span></span><span></span><span></span><span></span><span></span>
             </span>
-            <span id="ttMicStatusText" class="cs-mic-status" data-voice-status>
-              Mic Off — Tap to turn on voice chat
-            </span>
           </div>
-          <button
-            id="ttVoiceMutePeersBtn"
-            class="btn btn-pill btn-ghost cs-voice-listen-btn"
-            type="button"
-            data-voice-mute-btn
-            aria-pressed="false"
-            title="Mute or unmute other players' voices"
-          >
-            🔊 Voices On
-          </button>
         </div>
 
         <div class="tt-versus-row">

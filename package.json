@@ -1,7 +1,7 @@
 {
-  "name": "kids-arcade-game",
+  "name": "khelmanch-live",
   "version": "1.0.0",
-  "description": "Real-time synced multiplayer & AI kids arcade hub (KBC Speed Quiz, Raja Mantri Chor Sipahi, Tik Tak Toe)",
+  "description": "KhelManch Live — Real-time synced multiplayer quiz & party game studio (KBC Speed Quiz, Raja Bajeer Chor Sipahi, Tik Tak Toe)",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",

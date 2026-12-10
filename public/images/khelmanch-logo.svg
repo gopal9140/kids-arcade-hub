@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <radialGradient id="kmBg" cx="35%" cy="25%" r="75%">
+      <stop offset="0%" stop-color="#2c1d7a" />
+      <stop offset="55%" stop-color="#11123a" />
+      <stop offset="100%" stop-color="#07081c" />
+    </radialGradient>
+    <linearGradient id="kmGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a" />
+      <stop offset="48%" stop-color="#f6c453" />
+      <stop offset="100%" stop-color="#ea580c" />
+    </linearGradient>
+    <linearGradient id="kmAccent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#a855f7" />
+    </linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="28" fill="url(#kmBg)" />
+  <rect x="2" y="2" width="116" height="116" rx="26" stroke="url(#kmGold)" stroke-opacity="0.55" stroke-width="2.5" />
+  <circle cx="60" cy="60" r="40" stroke="url(#kmAccent)" stroke-opacity="0.45" stroke-width="2" />
+  <circle cx="60" cy="60" r="32" stroke="url(#kmGold)" stroke-width="3" />
+  <!-- Stylized Crown + Quiz Spark -->
+  <path
+    d="M35 72 L39 46 L52 57 L60 40 L68 57 L81 46 L85 72 Z"
+    fill="url(#kmGold)"
+    stroke="#fffbeb"
+    stroke-width="1.8"
+    stroke-linejoin="round"
+  />
+  <rect x="35" y="75" width="50" height="7" rx="3.5" fill="url(#kmGold)" />
+  <circle cx="39" cy="43" r="3.2" fill="#fde047" />
+  <circle cx="60" cy="37" r="3.8" fill="#fef08a" />
+  <circle cx="81" cy="43" r="3.2" fill="#fde047" />
+</svg>
