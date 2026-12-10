@@ -179,3 +179,50 @@ test('Chor Sipahi syncs cs:voice_state speaking indicators, resets on leave, and
   assert.equal(resetEvt.micOn, false);
   assert.equal(resetEvt.speaking, false);
 });
+
+test('KhelManch Live serves PWA manifest, privacy policy, and dynamic assetlinks.json', async (t) => {
+  const instance = createAppServer({ port: 0 });
+  const prevPrint = process.env.ANDROID_SHA256_FINGERPRINTS;
+  const prevPkg = process.env.ANDROID_PACKAGE_NAME;
+
+  t.after(async () => {
+    if (prevPrint === undefined) delete process.env.ANDROID_SHA256_FINGERPRINTS;
+    else process.env.ANDROID_SHA256_FINGERPRINTS = prevPrint;
+    if (prevPkg === undefined) delete process.env.ANDROID_PACKAGE_NAME;
+    else process.env.ANDROID_PACKAGE_NAME = prevPkg;
+    await new Promise((resolve) => instance.server.close(resolve));
+  });
+
+  await new Promise((resolve, reject) => {
+    instance.server.once('error', reject);
+    instance.server.listen(0, '127.0.0.1', resolve);
+  });
+  const baseUrl = `http://127.0.0.1:${instance.server.address().port}`;
+
+  const manifestRes = await fetch(`${baseUrl}/manifest.json`);
+  assert.equal(manifestRes.status, 200);
+  const manifest = await manifestRes.json();
+  assert.equal(manifest.name, 'KhelManch Live');
+  assert.equal(manifest.display, 'standalone');
+  assert.ok(manifest.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'));
+
+  const privacyRes = await fetch(`${baseUrl}/privacy`);
+  assert.equal(privacyRes.status, 200);
+  const privacyHtml = await privacyRes.text();
+  assert.ok(privacyHtml.includes('KhelManch Live'));
+  assert.ok(privacyHtml.includes('com.khelmanch.live'));
+
+  delete process.env.ANDROID_SHA256_FINGERPRINTS;
+  const fallbackLinksRes = await fetch(`${baseUrl}/.well-known/assetlinks.json`);
+  assert.equal(fallbackLinksRes.status, 200);
+  const fallbackLinks = await fallbackLinksRes.json();
+  assert.equal(fallbackLinks[0].target.package_name, 'com.khelmanch.live');
+
+  process.env.ANDROID_PACKAGE_NAME = 'com.khelmanch.live';
+  process.env.ANDROID_SHA256_FINGERPRINTS = 'AA:BB:CC:DD';
+  const linksRes = await fetch(`${baseUrl}/.well-known/assetlinks.json`);
+  assert.equal(linksRes.status, 200);
+  const links = await linksRes.json();
+  assert.equal(links[0].target.package_name, 'com.khelmanch.live');
+  assert.deepEqual(links[0].target.sha256_cert_fingerprints, ['AA:BB:CC:DD']);
+});

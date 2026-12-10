@@ -17,7 +17,6 @@ const state = {
   room: null,
   csSecretChit: null,
   csChitHidden: false,
-  csBluffsByPlayer: new Map(),
   csLatestScoreboard: [],
   csPhaseState: null,
   csVoiceByPlayer: new Map(),
@@ -28,8 +27,8 @@ const state = {
   csMicAnalyser: null,
   csMicVadInterval: null,
   csMicLastSoundAt: 0,
-  csPeersMuted: false,
   csRtcPeers: new Map(),
+  csRtcStates: new Map(),
   csRemoteAudios: new Map(),
   ttState: null,
   timerInterval: null,
@@ -131,25 +130,15 @@ const els = {
   kbcOptionsGrid: document.getElementById('kbcOptionsGrid'),
 
   csRoundBadge: document.getElementById('csRoundBadge'),
-  csPhaseBadge: document.getElementById('csPhaseBadge'),
   csMyChitIcon: document.getElementById('csMyChitIcon'),
   csMyChitTitle: document.getElementById('csMyChitTitle'),
   csToggleHideBtn: document.getElementById('csToggleHideBtn'),
   csDeclareRajaBtn: document.getElementById('csDeclareRajaBtn'),
-  csBannerMessage: document.getElementById('csBannerMessage'),
   csTossStage: document.getElementById('csTossStage'),
-  csKnownRow: document.getElementById('csKnownRow'),
   csCourtGrid: document.getElementById('csCourtGrid'),
-  csVoiceBar: document.getElementById('csVoiceBar'),
   csMicToggleBtn: document.getElementById('csMicToggleBtn'),
   csMicWave: document.getElementById('csMicWave'),
-  csMicStatusText: document.getElementById('csMicStatusText'),
-  csVoiceMutePeersBtn: document.getElementById('csVoiceMutePeersBtn'),
-  csRoundResultBox: document.getElementById('csRoundResultBox'),
-  csResultHeadline: document.getElementById('csResultHeadline'),
-  csResultSub: document.getElementById('csResultSub'),
   csNextRoundBtn: document.getElementById('csNextRoundBtn'),
-  csBluffButtons: document.getElementById('csBluffButtons'),
 
   ttRoundBadge: document.getElementById('ttRoundBadge'),
   ttModeBadge: document.getElementById('ttModeBadge'),
@@ -242,6 +231,11 @@ function showScreen(name) {
   els.tiktakScreen.classList.toggle('hidden', name !== 'tiktak');
   els.podiumScreen.classList.toggle('hidden', name !== 'podium');
   els.leaveRoomBtn.classList.toggle('hidden', name === 'home');
+
+  const hideHostVoiceOption = name === 'chor_sipahi' || name === 'tiktak';
+  els.voiceToggleBtn?.classList.toggle('hidden', hideHostVoiceOption);
+  els.voiceSpeedSelect?.classList.toggle('hidden', hideHostVoiceOption);
+
   if (name !== 'kbc') {
     toggleKbcLadderDrawer(false);
     window.soundFX.stopSuspenseMusic();
@@ -252,6 +246,7 @@ function showScreen(name) {
   }
   if (name === 'chor_sipahi' || name === 'tiktak') {
     syncCsVoiceIndicators();
+    resumeCsRemoteAudios();
   }
 }
 
@@ -661,59 +656,26 @@ function startLockCheckTimer(checkMs = 3000, startedAt = Date.now()) {
   state.kbcLockCheckInterval = setInterval(update, 100);
 }
 
-const CS_BLUFFS = [
-  { key: 'innocent', label: '😇 Main Sipahi hoon!' },
-  { key: 'pointing', label: '👉 Dusra Chor hai!' },
-  { key: 'nervous', label: '🤔 Mujh par shaq mat karo!' },
-  { key: 'hurry', label: '⏱️ Jaldi pakdo!' },
-];
-
-function renderCsBluffButtons() {
-  els.csBluffButtons.innerHTML = '';
-  CS_BLUFFS.forEach((b) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn btn-pill btn-ghost';
-    btn.textContent = b.label;
-    btn.addEventListener('click', () => {
-      state.socket.emit('cs:bluff', { presetKey: b.key });
-    });
-    els.csBluffButtons.appendChild(btn);
-  });
-}
-
 function renderCsSecretChit() {
   if (!state.csSecretChit) {
     els.csMyChitIcon.textContent = '📜';
-    els.csMyChitTitle.textContent = 'Waiting for chit...';
+    els.csMyChitTitle.textContent = '...';
     return;
   }
   if (state.csChitHidden) {
     els.csMyChitIcon.textContent = '🙈';
-    els.csMyChitTitle.textContent = 'Hidden (Tap Peek to view)';
-    els.csToggleHideBtn.textContent = '👁️ Peek';
+    els.csMyChitTitle.textContent = 'Hidden';
+    els.csToggleHideBtn.textContent = '👁️';
   } else {
     const r = state.csSecretChit.role;
     els.csMyChitIcon.textContent = r.icon;
-    els.csMyChitTitle.textContent = `${r.label} (${r.labelHi}) — ${r.points} pts`;
-    els.csToggleHideBtn.textContent = '🙈 Hide';
+    els.csMyChitTitle.textContent = `${r.label} · ${r.points}`;
+    els.csToggleHideBtn.textContent = '🙈';
   }
 }
 
 function playerVoicePillHtml() {
   return `<span class="cs-player-voice-pill hidden"><span class="cs-mini-wave" aria-hidden="true"><span></span><span></span><span></span></span><span class="cs-voice-pill-txt"></span></span>`;
-}
-
-function getCsVoicePlayerName(id) {
-  if (id === state.playerId) return 'You';
-  const csList = state.csLatestScoreboard || [];
-  const ttList = state.ttState?.players || [];
-  const slotList = (state.room?.slots || []).map((s) => s.occupant).filter(Boolean);
-  const found =
-    csList.find((p) => p.id === id) ||
-    ttList.find((p) => p.id === id) ||
-    slotList.find((p) => p.id === id);
-  return found ? found.name : 'Player';
 }
 
 function syncCsVoiceIndicators() {
@@ -724,44 +686,19 @@ function syncCsVoiceIndicators() {
     btn.textContent = state.csMicOn ? '🎙️ Mic On' : '🎤 Mic Off';
   });
 
-  document.querySelectorAll('[data-voice-mute-btn]').forEach((btn) => {
-    btn.classList.toggle('is-muted', state.csPeersMuted);
-    btn.setAttribute('aria-pressed', state.csPeersMuted ? 'true' : 'false');
-    btn.textContent = state.csPeersMuted ? '🔇 Voices Muted' : '🔊 Voices On';
-  });
-
-  const speakingNames = [];
   let anyMicOn = state.csMicOn;
-  for (const [pid, info] of state.csVoiceByPlayer.entries()) {
+  let anySpeaking = state.csMicOn && state.csMicSpeaking;
+  for (const [, info] of state.csVoiceByPlayer.entries()) {
     if (info && info.micOn) anyMicOn = true;
-    if (info && info.micOn && info.speaking) {
-      speakingNames.push(getCsVoicePlayerName(pid));
-    }
+    if (info && info.micOn && info.speaking) anySpeaking = true;
   }
-  const anySpeaking = speakingNames.length > 0;
 
   document.querySelectorAll('[data-voice-wave]').forEach((waveEl) => {
     waveEl.classList.toggle('is-on', anyMicOn);
     waveEl.classList.toggle('is-speaking', anySpeaking);
   });
 
-  document.querySelectorAll('[data-voice-status]').forEach((txtEl) => {
-    txtEl.classList.toggle('is-speaking', anySpeaking);
-    if (anySpeaking) {
-      txtEl.textContent =
-        speakingNames.length === 1 && speakingNames[0] === 'You'
-          ? '🗣️ Voice detected — You are speaking!'
-          : `🗣️ Voice detected — ${speakingNames.join(', ')} speaking!`;
-    } else if (state.csMicOn) {
-      txtEl.textContent = '🎙️ Mic On — Speak anytime (listening for voice...)';
-    } else if (anyMicOn) {
-      txtEl.textContent = '🎧 Listening to players...';
-    } else {
-      txtEl.textContent = 'Mic Off — Tap to turn on voice chat';
-    }
-  });
-
-  [els.csKnownRow, els.csCourtGrid, els.ttPlayerXCard, els.ttPlayerOCard].forEach((container) => {
+  [els.csCourtGrid, els.ttPlayerXCard, els.ttPlayerOCard].forEach((container) => {
     if (!container) return;
     const targets = container.matches('[data-player-id]')
       ? [container]
@@ -777,7 +714,7 @@ function syncCsVoiceIndicators() {
         pill.classList.toggle('hidden', !isOn);
         pill.classList.toggle('is-speaking', isSpeaking);
         const txt = pill.querySelector('.cs-voice-pill-txt');
-        if (txt) txt.textContent = isSpeaking ? 'Speaking' : 'Mic On';
+        if (txt) txt.textContent = isSpeaking ? 'Speaking' : 'Mic';
       }
     });
   });
@@ -791,18 +728,31 @@ function getCsRemoteHumanIds() {
     .map((o) => o.id);
 }
 
+function resumeCsRemoteAudios() {
+  for (const audioEl of state.csRemoteAudios.values()) {
+    audioEl.muted = false;
+    audioEl.volume = 1.0;
+    if (audioEl.paused && audioEl.srcObject) {
+      audioEl.play().catch(() => {});
+    }
+  }
+}
+
 function closeCsRtcPeer(peerId) {
   const pc = state.csRtcPeers.get(peerId);
   if (pc) {
     try {
       pc.onicecandidate = null;
       pc.ontrack = null;
+      pc.onnegotiationneeded = null;
+      pc.onconnectionstatechange = null;
       pc.close();
     } catch {
       // Ignore
     }
     state.csRtcPeers.delete(peerId);
   }
+  state.csRtcStates.delete(peerId);
   const audioEl = state.csRemoteAudios.get(peerId);
   if (audioEl) {
     try {
@@ -822,14 +772,54 @@ function cleanupCsRtc() {
   }
 }
 
+async function negotiateCsPeer(peerId) {
+  const pc = state.csRtcPeers.get(peerId);
+  const peerState = state.csRtcStates.get(peerId);
+  if (!pc || !peerState || peerState.makingOffer) return;
+  try {
+    peerState.makingOffer = true;
+    const offer = await pc.createOffer({ offerToReceiveAudio: true });
+    if (pc.signalingState !== 'stable') return;
+    await pc.setLocalDescription(offer);
+    state.socket?.emit('cs:rtc_signal', {
+      toPlayerId: peerId,
+      description: pc.localDescription,
+    });
+  } catch {
+    // Ignore transient offer race
+  } finally {
+    peerState.makingOffer = false;
+  }
+}
+
 async function ensureCsRtcPeer(peerId, initiateOffer = false) {
   if (typeof RTCPeerConnection === 'undefined' || !peerId || peerId === state.playerId) return null;
   let pc = state.csRtcPeers.get(peerId);
+  let peerState = state.csRtcStates.get(peerId);
+
   if (!pc) {
     pc = new RTCPeerConnection({
-      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun2.l.google.com:19302' },
+        { urls: 'stun:stun.cloudflare.com:3478' },
+      ],
     });
+    peerState = {
+      makingOffer: false,
+      ignoreOffer: false,
+      pendingCandidates: [],
+    };
     state.csRtcPeers.set(peerId, pc);
+    state.csRtcStates.set(peerId, peerState);
+
+    // Ensure receive audio transceiver exists so listeners hear others even with Mic Off
+    try {
+      pc.addTransceiver('audio', { direction: 'sendrecv' });
+    } catch {
+      // Fallback on older browsers handled by offerToReceiveAudio
+    }
 
     pc.onicecandidate = (ev) => {
       if (ev.candidate && state.socket) {
@@ -841,19 +831,21 @@ async function ensureCsRtcPeer(peerId, initiateOffer = false) {
     };
 
     pc.ontrack = (ev) => {
-      const stream = ev.streams && ev.streams[0];
+      const stream = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
       if (!stream) return;
       let audioEl = state.csRemoteAudios.get(peerId);
       if (!audioEl) {
         audioEl = document.createElement('audio');
         audioEl.autoplay = true;
         audioEl.playsInline = true;
+        audioEl.setAttribute('playsinline', '');
         audioEl.style.display = 'none';
         document.body.appendChild(audioEl);
         state.csRemoteAudios.set(peerId, audioEl);
       }
       audioEl.srcObject = stream;
-      audioEl.muted = state.csPeersMuted;
+      audioEl.muted = false;
+      audioEl.volume = 1.0;
       audioEl.play().catch(() => {});
     };
 
@@ -864,26 +856,40 @@ async function ensureCsRtcPeer(peerId, initiateOffer = false) {
     };
   }
 
+  let tracksChanged = false;
   if (state.csMicStream) {
+    const audioTracks = state.csMicStream.getAudioTracks();
     const senders = pc.getSenders();
-    state.csMicStream.getAudioTracks().forEach((track) => {
-      if (!senders.some((s) => s.track === track)) {
-        pc.addTrack(track, state.csMicStream);
+    for (const track of audioTracks) {
+      const existing = senders.find((s) => s.track && s.track.kind === 'audio');
+      if (existing && existing.track !== track) {
+        try {
+          await existing.replaceTrack(track);
+          tracksChanged = true;
+        } catch {
+          pc.addTrack(track, state.csMicStream);
+          tracksChanged = true;
+        }
+      } else if (!existing) {
+        const emptySender = senders.find((s) => !s.track);
+        if (emptySender) {
+          try {
+            await emptySender.replaceTrack(track);
+            tracksChanged = true;
+          } catch {
+            pc.addTrack(track, state.csMicStream);
+            tracksChanged = true;
+          }
+        } else {
+          pc.addTrack(track, state.csMicStream);
+          tracksChanged = true;
+        }
       }
-    });
+    }
   }
 
-  if (initiateOffer && state.csMicOn) {
-    try {
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      state.socket?.emit('cs:rtc_signal', {
-        toPlayerId: peerId,
-        description: pc.localDescription,
-      });
-    } catch {
-      // Ignore signaling race
-    }
+  if (initiateOffer || tracksChanged) {
+    await negotiateCsPeer(peerId);
   }
   return pc;
 }
@@ -892,19 +898,44 @@ async function handleCsRtcSignal(data) {
   if (!data || !data.fromPlayerId || typeof RTCPeerConnection === 'undefined') return;
   const fromId = data.fromPlayerId;
   const pc = await ensureCsRtcPeer(fromId, false);
-  if (!pc) return;
+  const peerState = state.csRtcStates.get(fromId);
+  if (!pc || !peerState) return;
+
+  const polite = String(state.playerId || '') > String(fromId);
 
   try {
     if (data.description) {
-      await pc.setRemoteDescription(new RTCSessionDescription(data.description));
-      if (data.description.type === 'offer') {
+      const desc = data.description;
+      const offerCollision =
+        desc.type === 'offer' && (peerState.makingOffer || pc.signalingState !== 'stable');
+      peerState.ignoreOffer = !polite && offerCollision;
+      if (peerState.ignoreOffer) return;
+
+      if (offerCollision && polite) {
+        await pc.setLocalDescription({ type: 'rollback' }).catch(() => {});
+      }
+
+      await pc.setRemoteDescription(new RTCSessionDescription(desc));
+
+      while (peerState.pendingCandidates.length > 0) {
+        const cand = peerState.pendingCandidates.shift();
+        await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+      }
+
+      if (desc.type === 'offer') {
         if (state.csMicStream) {
+          const audioTracks = state.csMicStream.getAudioTracks();
           const senders = pc.getSenders();
-          state.csMicStream.getAudioTracks().forEach((track) => {
-            if (!senders.some((s) => s.track === track)) {
+          for (const track of audioTracks) {
+            const existing = senders.find((s) => !s.track || s.track.kind === 'audio');
+            if (existing) {
+              if (existing.track !== track) {
+                await existing.replaceTrack(track).catch(() => {});
+              }
+            } else {
               pc.addTrack(track, state.csMicStream);
             }
-          });
+          }
         }
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
@@ -914,10 +945,14 @@ async function handleCsRtcSignal(data) {
         });
       }
     } else if (data.candidate) {
-      await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+      if (!pc.remoteDescription || !pc.remoteDescription.type) {
+        peerState.pendingCandidates.push(data.candidate);
+      } else {
+        await pc.addIceCandidate(new RTCIceCandidate(data.candidate)).catch(() => {});
+      }
     }
   } catch {
-    // Ignore stale ICE / description errors
+    // Ignore stale signaling race
   }
 }
 
@@ -963,11 +998,7 @@ function stopCsMic({ notifyServer = true } = {}) {
   for (const pc of state.csRtcPeers.values()) {
     pc.getSenders().forEach((sender) => {
       if (sender.track && sender.track.kind === 'audio') {
-        try {
-          pc.removeTrack(sender);
-        } catch {
-          // Ignore
-        }
+        sender.replaceTrack(null).catch(() => {});
       }
     });
   }
@@ -994,61 +1025,82 @@ function stopCsMic({ notifyServer = true } = {}) {
 
 async function startCsMic() {
   if (state.csMicOn) return;
+  resumeCsRemoteAudios();
+  if (!window.isSecureContext) {
+    showToast('Mic requires HTTPS (or localhost). Open over https:// on phones.', true);
+    return;
+  }
   if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-    showToast('Microphone is unavailable in this browser/origin (HTTPS or localhost required).', true);
+    showToast('Microphone is unavailable in this browser.', true);
     return;
   }
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-    });
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+    } catch (constraintErr) {
+      if (
+        constraintErr?.name === 'NotAllowedError' ||
+        constraintErr?.name === 'PermissionDeniedError'
+      ) {
+        throw constraintErr;
+      }
+      // Fallback for devices that fail strict audio processing constraints
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    }
     state.csMicStream = stream;
     state.csMicOn = true;
     state.csMicSpeaking = false;
     state.csMicLastSoundAt = 0;
 
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) {
-      const ctx = new AudioCtx();
-      if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
-      const src = ctx.createMediaStreamSource(stream);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 512;
-      src.connect(analyser);
-      state.csMicAudioCtx = ctx;
-      state.csMicAnalyser = analyser;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+        const src = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 512;
+        src.connect(analyser);
+        state.csMicAudioCtx = ctx;
+        state.csMicAnalyser = analyser;
 
-      const samples = new Uint8Array(analyser.fftSize);
-      state.csMicVadInterval = setInterval(() => {
-        if (!state.csMicOn || !state.csMicAnalyser) return;
-        state.csMicAnalyser.getByteTimeDomainData(samples);
-        let sumSq = 0;
-        for (let i = 0; i < samples.length; i++) {
-          const norm = (samples[i] - 128) / 128;
-          sumSq += norm * norm;
-        }
-        const rms = Math.sqrt(sumSq / samples.length);
-        const now = Date.now();
-        const detectedNow = rms > 0.018;
-        if (detectedNow) state.csMicLastSoundAt = now;
-        const speakingNow = detectedNow || now - state.csMicLastSoundAt < 340;
-
-        if (speakingNow !== state.csMicSpeaking) {
-          state.csMicSpeaking = speakingNow;
-          if (state.playerId) {
-            state.csVoiceByPlayer.set(state.playerId, {
-              micOn: true,
-              speaking: speakingNow,
-            });
+        const samples = new Uint8Array(analyser.fftSize);
+        state.csMicVadInterval = setInterval(() => {
+          if (!state.csMicOn || !state.csMicAnalyser) return;
+          state.csMicAnalyser.getByteTimeDomainData(samples);
+          let sumSq = 0;
+          for (let i = 0; i < samples.length; i++) {
+            const norm = (samples[i] - 128) / 128;
+            sumSq += norm * norm;
           }
-          emitCsVoiceState();
-          syncCsVoiceIndicators();
-        }
-      }, 85);
+          const rms = Math.sqrt(sumSq / samples.length);
+          const now = Date.now();
+          const detectedNow = rms > 0.016;
+          if (detectedNow) state.csMicLastSoundAt = now;
+          const speakingNow = detectedNow || now - state.csMicLastSoundAt < 380;
+
+          if (speakingNow !== state.csMicSpeaking) {
+            state.csMicSpeaking = speakingNow;
+            if (state.playerId) {
+              state.csVoiceByPlayer.set(state.playerId, {
+                micOn: true,
+                speaking: speakingNow,
+              });
+            }
+            emitCsVoiceState();
+            syncCsVoiceIndicators();
+          }
+        }, 85);
+      }
+    } catch {
+      // Keep mic streaming even if local VAD AudioContext fails on restricted devices
     }
 
     if (state.playerId) {
@@ -1062,7 +1114,13 @@ async function startCsMic() {
     }
   } catch (err) {
     stopCsMic({ notifyServer: false });
-    showToast(err?.message || 'Microphone access denied.', true);
+    const isDenied = err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError';
+    showToast(
+      isDenied
+        ? 'Mic permission blocked — allow Microphone in your browser or app settings.'
+        : err?.message || 'Microphone access failed.',
+      true
+    );
   }
 }
 
@@ -1071,107 +1129,55 @@ function renderCsCourt() {
   if (!ps) return;
   const scoreboard = ps.scoreboard || state.csLatestScoreboard || [];
   els.csCourtGrid.innerHTML = '';
-  els.csKnownRow.innerHTML = '';
 
   const iAmMantri = ps.phase === 'mantri_guess' && ps.mantriId === state.playerId;
 
-  if (ps.phase === 'mantri_guess') {
-    // Phone-friendly split: Raja & Mantri go into compact Known strip at top;
-    // the 2 mystery Suspects get large spotlight cards right in the center!
-    els.csKnownRow.classList.remove('hidden');
-    els.csCourtGrid.classList.add('suspects-only');
+  scoreboard.forEach((p) => {
+    const card = document.createElement('div');
+    const isMe = p.id === state.playerId;
+    const isSuspect = ps.phase === 'mantri_guess' && (ps.suspectIds || []).includes(p.id);
+    let roleCls = '';
+    let parchiHtml = `<div class="cs-parchi-tile is-folded">📜</div>`;
 
-    const rajaPlayer = scoreboard.find((p) => p.id === ps.rajaId);
-    const mantriPlayer = scoreboard.find((p) => p.id === ps.mantriId);
-    [
-      { p: rajaPlayer, cls: 'role-raja', badge: '👑 Raja (+1000)' },
-      { p: mantriPlayer, cls: 'role-mantri', badge: '📜 Mantri (+800)' },
-    ].forEach(({ p, cls, badge }) => {
-      if (!p) return;
-      const chip = document.createElement('div');
-      chip.className = `cs-known-chip ${cls}`;
-      chip.setAttribute('data-player-id', p.id);
-      const isMeTag = p.id === state.playerId ? ' (You)' : '';
-      chip.innerHTML = `
-        <span style="font-size:1.55rem">${p.avatar}</span>
-        <div style="min-width:0;flex:1">
-          <div style="font-weight:800;font-size:0.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(p.name)}${isMeTag}</div>
-          <div class="muted" style="font-size:0.74rem">${badge} • ⭐ ${p.score}</div>
-        </div>
-        ${playerVoicePillHtml()}
-      `;
-      els.csKnownRow.appendChild(chip);
-    });
-
-    const suspects = (ps.suspectIds || [])
-      .map((id) => scoreboard.find((p) => p.id === id))
-      .filter(Boolean);
-
-    suspects.forEach((p, idx) => {
-      const card = document.createElement('div');
-      const isMe = p.id === state.playerId;
-      card.className = `cs-seat-card is-suspect ${isMe ? 'is-me' : ''}`;
-      card.setAttribute('data-player-id', p.id);
-      const bluff = state.csBluffsByPlayer.get(p.id);
-      const bluffHtml = bluff ? `<div class="cs-bluff-bubble">${escapeHtml(bluff)}</div>` : '';
-      const actionHtml = iAmMantri
-        ? `<button class="btn cs-catch-btn" data-catch-suspect="${p.id}" type="button">🕵️ Tap: ${escapeHtml(p.name)} is Chor!</button>`
-        : '<div class="cs-chit-paper">❓ Sipahi or Chor?</div>';
-
-      card.innerHTML = `
-        <span class="cs-suspect-tag">SUSPECT #${idx + 1}</span>
-        <div class="cs-seat-avatar">${p.avatar}</div>
-        <div>
-          <strong style="font-size:1.05rem">${escapeHtml(p.name)}${isMe ? ' (You)' : ''}</strong>
-          <div class="muted" style="font-size:0.82rem">Score: ⭐ ${p.score} pts</div>
-        </div>
-        ${playerVoicePillHtml()}
-        ${bluffHtml}
-        ${actionHtml}
-      `;
-      els.csCourtGrid.appendChild(card);
-    });
-  } else {
-    els.csKnownRow.classList.add('hidden');
-    els.csCourtGrid.classList.remove('suspects-only');
-
-    scoreboard.forEach((p) => {
-      const card = document.createElement('div');
-      const isMe = p.id === state.playerId;
-      let roleCls = '';
-      let chitHtml = '<div class="cs-chit-paper">❓ Secret Chit</div>';
-
-      if (ps.phase === 'dealing') {
-        chitHtml = '<div class="cs-chit-paper dealing">📜 Folded Chit...</div>';
-      } else if (ps.phase === 'raja_reveal') {
-        chitHtml = '<div class="cs-chit-paper">🤫 Waiting for Raja...</div>';
-      } else if (ps.phase === 'round_result' && ps.reveals) {
-        const rev = ps.reveals.find((r) => r.id === p.id);
-        if (rev) {
-          roleCls = `role-${rev.roleKey}`;
-          const tag = rev.wasGuessed ? ' 👈 Picked!' : '';
-          chitHtml = `<div class="cs-chit-paper">${rev.role.icon} ${rev.role.label} (+${rev.deltaPoints})${tag}</div>`;
-        }
+    if (ps.phase === 'dealing') {
+      parchiHtml = `<div class="cs-parchi-tile is-folded dealing">📜</div>`;
+    } else if (ps.phase === 'raja_reveal') {
+      parchiHtml = `<div class="cs-parchi-tile is-folded">📜</div>`;
+    } else if (ps.phase === 'mantri_guess') {
+      if (p.id === ps.rajaId) {
+        roleCls = 'role-raja';
+        parchiHtml = `<div class="cs-parchi-tile is-open role-raja">👑 Raja · +1000</div>`;
+      } else if (p.id === ps.mantriId) {
+        roleCls = 'role-mantri';
+        parchiHtml = `<div class="cs-parchi-tile is-open role-mantri">📜 Bajeer · +800</div>`;
+      } else if (isSuspect && iAmMantri) {
+        parchiHtml = `<button class="cs-parchi-pick" data-catch-suspect="${p.id}" type="button">👉 Pick Chor</button>`;
+      } else {
+        parchiHtml = `<div class="cs-parchi-tile is-folded">📜 ?</div>`;
       }
+    } else if (ps.phase === 'round_result' && ps.reveals) {
+      const rev = ps.reveals.find((r) => r.id === p.id);
+      if (rev) {
+        roleCls = `role-${rev.roleKey}`;
+        parchiHtml = `<div class="cs-parchi-tile is-open role-${rev.roleKey}">${rev.role.icon} ${rev.role.label} · +${rev.deltaPoints}</div>`;
+      }
+    }
 
-      card.className = `cs-seat-card ${isMe ? 'is-me' : ''} ${roleCls}`;
-      card.setAttribute('data-player-id', p.id);
-      const bluff = state.csBluffsByPlayer.get(p.id);
-      const bluffHtml = bluff ? `<div class="cs-bluff-bubble">${escapeHtml(bluff)}</div>` : '';
-
-      card.innerHTML = `
-        <div class="cs-seat-avatar">${p.avatar}</div>
-        <div>
-          <strong>${escapeHtml(p.name)}${isMe ? ' (You)' : ''}</strong>
-          <div class="muted" style="font-size:0.82rem">Total: ⭐ ${p.score} pts</div>
+    card.className = `cs-seat-card ${isMe ? 'is-me' : ''} ${isSuspect ? 'is-suspect' : ''} ${roleCls}`;
+    card.setAttribute('data-player-id', p.id);
+    card.innerHTML = `
+      <div class="cs-seat-head">
+        <span class="cs-seat-avatar">${p.avatar}</span>
+        <div class="cs-seat-meta">
+          <div class="cs-seat-name">${escapeHtml(p.name)}${isMe ? ' (You)' : ''}</div>
+          <div class="cs-seat-pts">⭐ ${p.score}</div>
         </div>
-        ${playerVoicePillHtml()}
-        ${chitHtml}
-        ${bluffHtml}
-      `;
-      els.csCourtGrid.appendChild(card);
-    });
-  }
+      </div>
+      ${playerVoicePillHtml()}
+      ${parchiHtml}
+    `;
+    els.csCourtGrid.appendChild(card);
+  });
 
   syncCsVoiceIndicators();
 
@@ -1488,6 +1494,15 @@ function connectSocket() {
       setHostSpeaking(false);
       renderLobby();
       showScreen('lobby');
+    } else if (
+      state.csMicOn &&
+      (room.selectedGameId === 'chor_sipahi' || room.selectedGameId === 'tiktak')
+    ) {
+      for (const peerId of getCsRemoteHumanIds()) {
+        if (!state.csRtcPeers.has(peerId)) {
+          ensureCsRtcPeer(peerId, true);
+        }
+      }
     }
   });
 
@@ -2408,19 +2423,16 @@ function connectSocket() {
   socket.on('cs:dealing', (data) => {
     clearTimers();
     state.csSecretChit = null;
-    state.csBluffsByPlayer.clear();
     state.csLatestScoreboard = data.scoreboard || [];
     state.csPhaseState = { phase: 'dealing', scoreboard: data.scoreboard };
     showScreen('chor_sipahi');
 
     els.csRoundBadge.textContent = `Round ${data.roundNumber} / ${data.totalRounds}`;
-    els.csPhaseBadge.textContent = 'DEALING CHITS';
     els.csDeclareRajaBtn.classList.add('hidden');
-    els.csRoundResultBox.classList.add('hidden');
+    els.csNextRoundBtn.classList.add('hidden');
     if (els.csTossStage) {
       els.csTossStage.classList.remove('hidden');
     }
-    els.csBannerMessage.textContent = '📜 Tossing 4 folded chits up! Catch your secret parchi...';
     window.soundFX.playQuestionIntro();
     window.soundFX.playPop();
     renderCsSecretChit();
@@ -2441,11 +2453,8 @@ function connectSocket() {
     }
 
     const iAmRaja = data.rajaId === state.playerId;
-    els.csPhaseBadge.textContent = 'RAJA REVEAL';
     els.csDeclareRajaBtn.classList.toggle('hidden', !iAmRaja);
-    els.csBannerMessage.textContent = iAmRaja
-      ? '👑 You are the Raja! Click "Mera Mantri Kaun?" to reveal yourself!'
-      : '👑 Waiting for the Raja to reveal themselves...';
+    els.csNextRoundBtn.classList.add('hidden');
     renderCsCourt();
   });
 
@@ -2463,18 +2472,9 @@ function connectSocket() {
       els.csTossStage.classList.add('hidden');
     }
 
-    els.csPhaseBadge.textContent = 'CATCH THE CHOR!';
     els.csDeclareRajaBtn.classList.add('hidden');
-    const iAmMantri = data.mantriId === state.playerId;
-    els.csBannerMessage.textContent = iAmMantri
-      ? '📜 You are Mantri! Tap one of the 2 Suspects below to catch the Chor!'
-      : '📜 Raja & Mantri revealed! Watching Mantri pick between the 2 Suspects...';
+    els.csNextRoundBtn.classList.add('hidden');
     window.soundFX.playLock();
-    renderCsCourt();
-  });
-
-  socket.on('cs:bluff', (data) => {
-    state.csBluffsByPlayer.set(data.playerId, data.text);
     renderCsCourt();
   });
 
@@ -2484,6 +2484,9 @@ function connectSocket() {
       micOn: Boolean(data.micOn),
       speaking: Boolean(data.micOn && data.speaking),
     });
+    if (data.micOn && data.playerId !== state.playerId && !state.csRtcPeers.has(data.playerId)) {
+      ensureCsRtcPeer(data.playerId, true);
+    }
     syncCsVoiceIndicators();
   });
 
@@ -2504,24 +2507,13 @@ function connectSocket() {
       els.csTossStage.classList.add('hidden');
     }
 
-    els.csPhaseBadge.textContent = data.caught ? 'CHOR CAUGHT!' : 'CHOR ESCAPED!';
     els.csDeclareRajaBtn.classList.add('hidden');
-    els.csRoundResultBox.classList.remove('hidden');
     els.csNextRoundBtn.classList.toggle('hidden', !isHost());
 
     if (data.caught) {
-      els.csBannerMessage.textContent = '🎉 Mantri caught the Chor! Mantri keeps +800 points!';
-      els.csResultHeadline.textContent = '🎉 Chor Pakda Gaya!';
-      els.csResultSub.textContent = 'Raja +1000 • Mantri +800 • Sipahi +500 • Chor +0';
       window.soundFX.playCorrect();
       launchConfetti();
     } else {
-      els.csBannerMessage.textContent =
-        data.reason === 'timeout'
-          ? '⏰ Time up! Chor escaped and stole Mantri’s +800 points!'
-          : '🥷 Oops! Wrong guess — Chor stole Mantri’s +800 points!';
-      els.csResultHeadline.textContent = '🥷 Chor Bhaag Gaya (+800 pts)!';
-      els.csResultSub.textContent = 'Raja +1000 • Chor +800 (Stolen!) • Sipahi +500 • Mantri +0';
       window.soundFX.playWrong();
     }
 
@@ -2538,7 +2530,7 @@ function connectSocket() {
     els.podiumTitle.textContent = winner
       ? `${winner.avatar} ${winner.name} — Maharaja of the Court!`
       : 'Match Complete!';
-    els.podiumSubtitle.textContent = '👑 Raja Mantri Chor Sipahi — Final Scoreboard';
+    els.podiumSubtitle.textContent = '👑 Raja Bajeer Chor Sipahi — Final Scoreboard';
 
     els.podiumStandings.innerHTML = '';
     data.scoreboard.forEach((p, idx) => {
@@ -2827,6 +2819,7 @@ function bindEvents() {
 
   document.querySelectorAll('[data-voice-mic-btn]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      resumeCsRemoteAudios();
       if (state.csMicOn) {
         stopCsMic({ notifyServer: true });
       } else {
@@ -2835,15 +2828,7 @@ function bindEvents() {
     });
   });
 
-  document.querySelectorAll('[data-voice-mute-btn]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.csPeersMuted = !state.csPeersMuted;
-      for (const audioEl of state.csRemoteAudios.values()) {
-        audioEl.muted = state.csPeersMuted;
-      }
-      syncCsVoiceIndicators();
-    });
-  });
+  document.addEventListener('pointerdown', resumeCsRemoteAudios, { passive: true });
 
   els.csDeclareRajaBtn.addEventListener('click', () => {
     state.socket.emit('cs:declare_raja');
@@ -2941,9 +2926,17 @@ function bindEvents() {
 
 async function init() {
   renderAvatarPicker();
-  renderCsBluffButtons();
   bindEvents();
   connectSocket();
+
+  if (
+    'serviceWorker' in navigator &&
+    (window.location.protocol === 'https:' ||
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1')
+  ) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
 
   try {
     const resp = await fetch('/api/games');

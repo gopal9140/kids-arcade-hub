@@ -106,12 +106,10 @@ body {
   width: 42px;
   height: 42px;
   border-radius: 13px;
-  background: linear-gradient(135deg, #fde047, #f97316);
-  display: grid;
-  place-items: center;
-  font-size: 1.45rem;
+  object-fit: cover;
+  display: block;
   flex-shrink: 0;
-  box-shadow: 0 6px 18px rgba(249, 115, 22, 0.3);
+  box-shadow: 0 6px 18px rgba(246, 196, 83, 0.28);
 }
 
 .brand-copy {
@@ -1817,198 +1815,196 @@ select:focus {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-width: 920px;
+  max-width: 780px;
   margin: 0 auto;
 }
 
-.cs-header {
+.cs-topbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px 16px;
+  gap: 10px 14px;
   flex-wrap: wrap;
-  padding: 14px 16px;
+  padding: 10px 14px;
   border-color: var(--border-gold);
 }
-.cs-header-main {
-  min-width: 0;
+
+.cs-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .cs-secret-inline {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: var(--radius-md);
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
   border: 1.5px solid rgba(246, 196, 83, 0.45);
-  background: linear-gradient(90deg, rgba(88, 28, 135, 0.42), rgba(22, 18, 66, 0.9));
-  flex: 1 1 260px;
+  background: linear-gradient(90deg, rgba(88, 28, 135, 0.45), rgba(22, 18, 66, 0.92));
 }
 .cs-chit-pill {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
   min-width: 0;
 }
 .cs-chit-icon {
-  font-size: 1.75rem;
+  font-size: 1.25rem;
   flex-shrink: 0;
 }
-.cs-chit-copy {
-  min-width: 0;
-}
-.cs-chit-eyebrow {
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.8px;
-  color: var(--muted);
-}
 .cs-chit-title {
-  font-size: 0.98rem;
+  font-size: 0.88rem;
   font-weight: 900;
   color: var(--gold-bright);
+  white-space: nowrap;
 }
 
-.cs-action-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  text-align: center;
-  padding: 14px 16px;
-  border-radius: var(--radius-lg);
-  background: linear-gradient(135deg, rgba(246, 196, 83, 0.16), rgba(168, 85, 247, 0.16));
-  border: 1.5px solid var(--border-gold);
-}
-.cs-action-text {
-  font-weight: 800;
-  font-size: 1rem;
-  color: #fef08a;
-}
 .cs-raja-cta {
-  width: 100%;
-  max-width: 360px;
+  align-self: center;
+  width: min(100%, 300px);
+  box-shadow: 0 0 24px rgba(250, 204, 21, 0.42);
 }
 
-.cs-known-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-.cs-known-chip {
+.cs-next-wrap {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--surface);
-  border: 1.5px solid var(--border-gold);
-  border-radius: var(--radius-md);
-  padding: 9px 12px;
-  min-width: 0;
+  justify-content: center;
 }
-.cs-known-chip.role-raja { border-color: var(--gold-bright); }
-.cs-known-chip.role-mantri { border-color: #a855f7; }
 
+/* Real-Life 2x2 Royal Court Tabletop (All 4 Players Always Together) */
 .cs-court-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius-xl);
+  border: 1.5px solid rgba(246, 196, 83, 0.3);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(49, 46, 129, 0.35), rgba(8, 10, 32, 0.96) 72%);
+  box-shadow: inset 0 0 36px rgba(2, 6, 23, 0.55);
 }
+
 .cs-seat-card {
   background: var(--surface);
   border: 1.5px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 14px 12px;
+  padding: 12px 10px;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 8px;
+  gap: 7px;
   min-width: 0;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
 .cs-seat-card.is-me { border-color: var(--secondary); }
 .cs-seat-card.is-suspect {
-  border: 2px dashed #facc15;
-  background: linear-gradient(180deg, rgba(49, 24, 92, 0.9), rgba(16, 18, 48, 0.96));
+  border-color: rgba(250, 204, 21, 0.65);
+  background: linear-gradient(180deg, rgba(42, 24, 82, 0.92), rgba(16, 18, 48, 0.96));
 }
 .cs-seat-card.role-raja { border-color: var(--gold-bright); }
 .cs-seat-card.role-mantri { border-color: #a855f7; }
 .cs-seat-card.role-chor { border-color: #ef4444; background: rgba(127, 29, 29, 0.42); }
 .cs-seat-card.role-sipahi { border-color: #22c55e; }
 
-.cs-suspect-tag {
-  background: linear-gradient(90deg, #facc15, #f97316);
-  color: #1c1000;
-  font-size: 0.7rem;
-  font-weight: 900;
-  letter-spacing: 0.8px;
-  padding: 3px 10px;
-  border-radius: 999px;
-}
-.cs-seat-avatar { font-size: 2.2rem; }
-.cs-chit-paper {
-  width: 100%;
-  padding: 8px;
-  border-radius: 10px;
-  background: rgba(30, 27, 75, 0.85);
-  border: 1px dashed rgba(246, 196, 83, 0.4);
-  font-weight: 800;
-  font-size: 0.86rem;
-}
-.cs-chit-paper.dealing { animation: pulseChit 0.65s infinite alternate; }
-@keyframes pulseChit {
-  from { transform: rotate(-2deg); }
-  to { transform: rotate(2deg); }
-}
-
-.cs-catch-btn {
-  width: 100%;
-  padding: 11px 10px;
-  font-size: 0.92rem;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #facc15, #f97316);
-  color: #1c1000;
-}
-.cs-bluff-bubble {
-  background: #0284c7;
-  color: #fff;
-  padding: 5px 10px;
-  border-radius: 10px;
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-.cs-bluff-bar {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
-}
-.cs-bluff-label {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--muted);
-}
-.cs-bluff-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.cs-bluff-grid .btn {
-  font-size: 0.8rem;
-  padding: 8px 10px;
-}
-
-/* Shared Voice Mic Bar & Equalizer */
-.cs-voice-bar {
+.cs-seat-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 10px 14px;
-  border-color: rgba(56, 189, 248, 0.32);
-  background: linear-gradient(95deg, rgba(15, 23, 66, 0.92), rgba(26, 20, 70, 0.94));
+  gap: 8px;
+  max-width: 100%;
 }
+.cs-seat-avatar { font-size: 1.9rem; line-height: 1; flex-shrink: 0; }
+.cs-seat-meta {
+  min-width: 0;
+  text-align: left;
+}
+.cs-seat-name {
+  font-weight: 800;
+  font-size: 0.92rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-seat-pts {
+  font-size: 0.76rem;
+  color: var(--gold-bright);
+  font-weight: 800;
+}
+
+/* Folded Real Paper Parchi Card on Each Seat */
+.cs-parchi-tile {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 12px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-weight: 900;
+  font-size: 0.88rem;
+  color: #451a03;
+  background: linear-gradient(145deg, #fef3c7, #fde68a);
+  border: 2px solid #f59e0b;
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.35);
+}
+.cs-parchi-tile.is-folded {
+  color: #fde68a;
+  background: linear-gradient(145deg, #27225e, #15123b);
+  border: 1.5px dashed rgba(246, 196, 83, 0.55);
+}
+.cs-parchi-tile.dealing {
+  animation: pulseChit 0.6s ease-in-out infinite alternate;
+}
+.cs-parchi-tile.is-open {
+  animation: parchiFlipIn 0.32s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+.cs-parchi-tile.is-open.role-chor {
+  background: linear-gradient(145deg, #fecaca, #fca5a5);
+  border-color: #ef4444;
+  color: #7f1d1d;
+}
+.cs-parchi-tile.is-open.role-sipahi {
+  background: linear-gradient(145deg, #dcfce7, #86efac);
+  border-color: #22c55e;
+  color: #14532d;
+}
+.cs-parchi-tile.is-open.role-mantri {
+  background: linear-gradient(145deg, #f3e8ff, #d8b4fe);
+  border-color: #a855f7;
+  color: #3b0764;
+}
+
+.cs-parchi-pick {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 12px;
+  border: 2px solid #fde047;
+  background: linear-gradient(135deg, #facc15, #f97316);
+  color: #1c1000;
+  font-weight: 900;
+  font-size: 0.9rem;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(249, 115, 22, 0.4);
+  transition: transform 0.12s ease;
+}
+.cs-parchi-pick:hover {
+  transform: translateY(-2px) scale(1.02);
+}
+
+@keyframes pulseChit {
+  from { transform: rotate(-2.5deg) scale(0.98); }
+  to { transform: rotate(2.5deg) scale(1.02); }
+}
+@keyframes parchiFlipIn {
+  0% { transform: rotateX(85deg) scale(0.9); opacity: 0.4; }
+  100% { transform: rotateX(0deg) scale(1); opacity: 1; }
+}
+
+/* Shared Mic Toggle & Speaking Wave */
 .cs-mic-btn {
   background: rgba(148, 163, 184, 0.16);
   color: #e2e8f0;
@@ -2023,13 +2019,6 @@ select:focus {
   background: linear-gradient(135deg, #22c55e, #10b981);
   border-color: #fde047;
   color: #052e16;
-}
-.cs-voice-wave-box {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  flex: 1 1 180px;
-  min-width: 0;
 }
 .cs-mic-wave {
   display: inline-flex;
@@ -2062,19 +2051,8 @@ select:focus {
   from { height: 5px; }
   to { height: 17px; }
 }
-.cs-mic-status {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: #cbd5e1;
-}
-.cs-mic-status.is-speaking { color: #fde047; }
-.cs-voice-listen-btn.is-muted {
-  border-color: rgba(239, 68, 68, 0.55);
-  color: #fca5a5;
-}
 
 .cs-seat-card.is-speaking,
-.cs-known-chip.is-speaking,
 .tt-player-card.is-speaking {
   border-color: #4ade80 !important;
   box-shadow: 0 0 20px rgba(74, 222, 128, 0.65);
@@ -2089,9 +2067,8 @@ select:focus {
   background: rgba(22, 163, 74, 0.22);
   border: 1px solid rgba(74, 222, 128, 0.65);
   color: #bbf7d0;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 800;
-  margin-top: 3px;
 }
 .cs-player-voice-pill.is-speaking {
   background: linear-gradient(90deg, rgba(34, 197, 94, 0.9), rgba(16, 185, 129, 0.92));
@@ -2120,10 +2097,10 @@ select:focus {
   to { height: 11px; }
 }
 
-/* Spinning Folded Parchis Stage */
+/* Spinning Folded Parchis Toss Animation */
 .cs-toss-stage {
   position: relative;
-  height: 174px;
+  height: 158px;
   border-radius: var(--radius-lg);
   background: radial-gradient(circle at 50% 60%, rgba(246, 196, 83, 0.18), rgba(17, 15, 48, 0.92));
   border: 1.5px dashed rgba(246, 196, 83, 0.45);
@@ -2131,36 +2108,34 @@ select:focus {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: 12px;
-  padding-bottom: 16px;
+  gap: 14px;
+  padding-bottom: 14px;
 }
 .cs-parchi {
-  width: 62px;
-  height: 68px;
-  border-radius: 10px;
+  width: 56px;
+  height: 62px;
+  border-radius: 12px;
   background: linear-gradient(135deg, #fef3c7, #fde68a);
   color: #451a03;
   border: 2px solid #f59e0b;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  font-size: 1.4rem;
-  font-weight: 900;
+  font-size: 1.5rem;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
 }
-.cs-parchi span { font-size: 0.6rem; letter-spacing: 0.7px; }
 .cs-parchi.p1 { animation: tossParchiA 1.15s ease-in-out infinite; }
 .cs-parchi.p2 { animation: tossParchiB 1.05s ease-in-out 0.12s infinite; }
 .cs-parchi.p3 { animation: tossParchiA 1.1s ease-in-out 0.24s infinite; }
 .cs-parchi.p4 { animation: tossParchiB 1.2s ease-in-out 0.08s infinite; }
 @keyframes tossParchiA {
   0% { transform: translateY(6px) rotate(0deg); }
-  45% { transform: translateY(-56px) rotate(220deg); }
+  45% { transform: translateY(-54px) rotate(220deg); }
   100% { transform: translateY(6px) rotate(360deg); }
 }
 @keyframes tossParchiB {
   0% { transform: translateY(6px) rotate(0deg); }
-  50% { transform: translateY(-62px) rotate(-240deg); }
+  50% { transform: translateY(-60px) rotate(-240deg); }
   100% { transform: translateY(6px) rotate(-360deg); }
 }
 
@@ -2171,6 +2146,12 @@ select:focus {
 }
 .cs-result-box h3 {
   margin: 0 0 6px;
+}
+
+.tt-mic-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* ===================================================
@@ -2548,6 +2529,9 @@ select:focus {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  #voiceToggleBtn {
+    display: none;
+  }
 
   .container {
     padding: 10px 10px 32px;
@@ -2689,11 +2673,17 @@ select:focus {
     font-size: 0.74rem;
   }
 
-  .cs-known-row { grid-template-columns: 1fr; }
-  .cs-bluff-grid { grid-template-columns: 1fr; }
-  .cs-voice-bar { gap: 8px; padding: 10px 12px; }
-  .cs-mic-btn,
-  .cs-voice-listen-btn { font-size: 0.78rem; padding: 7px 10px; }
+  .cs-court-grid {
+    gap: 8px;
+    padding: 10px;
+  }
+  .cs-seat-card {
+    padding: 10px 8px;
+  }
+  .cs-mic-btn {
+    font-size: 0.78rem;
+    padding: 6px 10px;
+  }
 
   .tt-player-card {
     flex-direction: column;

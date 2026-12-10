@@ -19,10 +19,44 @@ function createAppServer({ port = Number(process.env.PORT) || 3000, timingOverri
   const io = new Server(server);
   const roomManager = new RoomManager();
 
+  app.use((_req, res, next) => {
+    res.setHeader('Permissions-Policy', 'microphone=(self)');
+    next();
+  });
+
   app.use(express.static(path.join(__dirname, '..', 'public')));
 
+  app.get('/privacy', (_req, res) => {
+    res.sendFile(path.join(__dirname, '..', 'public', 'privacy.html'));
+  });
+
+  app.get('/.well-known/assetlinks.json', (_req, res) => {
+    const rawPrints = String(process.env.ANDROID_SHA256_FINGERPRINTS || '').trim();
+    if (!rawPrints) {
+      res.sendFile(path.join(__dirname, '..', 'public', '.well-known', 'assetlinks.json'), {
+        dotfiles: 'allow',
+      });
+      return;
+    }
+    const pkg = String(process.env.ANDROID_PACKAGE_NAME || 'com.khelmanch.live').trim();
+    const prints = rawPrints
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    res.json([
+      {
+        relation: ['delegate_permission/common.handle_all_urls'],
+        target: {
+          namespace: 'android_app',
+          package_name: pkg,
+          sha256_cert_fingerprints: prints,
+        },
+      },
+    ]);
+  });
+
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, games: getGameList().length });
+    res.json({ ok: true, app: 'KhelManch Live', games: getGameList().length });
   });
 
   app.get('/api/games', (_req, res) => {
@@ -513,7 +547,7 @@ if (require.main === module) {
   instance.server.listen(instance.port, '0.0.0.0', () => {
     const addr = instance.server.address();
     const actualPort = typeof addr === 'object' && addr ? addr.port : instance.port;
-    console.log(`\n🎮 Kids Arcade Hub running!`);
+    console.log(`\n🎭 KhelManch Live running!`);
     console.log(`   Local:   http://localhost:${actualPort}`);
     for (const url of instance.getLanUrls(actualPort)) {
       console.log(`   Wi-Fi:   ${url}`);

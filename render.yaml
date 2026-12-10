@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: khelmanch-live
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: ANDROID_PACKAGE_NAME
+        value: com.khelmanch.live
+      - key: ANDROID_SHA256_FINGERPRINTS
+        sync: false
