@@ -508,3 +508,73 @@ test('KbcGameEngine ₹7 Crore finale skips lock_check, handles win (5s reveal) 
     eng.destroy();
   }
 });
+
+test('KbcGameEngine multiplayer isolates lifelines per player and triggers lock_check when all active players lock', async () => {
+  const rm = new RoomManager();
+  const { room } = rm.createRoom({ socketId: 'p1', playerName: 'Aarav', gameId: 'kbc' });
+  rm.joinRoom({ code: room.code, socketId: 'p2', playerName: 'Diya' });
+  room.gameSettings.rounds = 2;
+
+  const bus = createEventWaiter();
+  const eng = new KbcGameEngine({
+    room,
+    emit: bus.emit,
+    timingOverrides: {
+      getReadyMs: 10,
+      readingFallbackMs: 400,
+      questionMs: 15000,
+      lockCheckMs: 25,
+      roundResultMs: 40,
+      jackpotWinMs: 25,
+      jackpotLoseMs: 25,
+    },
+  });
+
+  const q1Wait = bus.waitFor('kbc:question');
+  eng.start();
+  await q1Wait;
+  eng.startClock();
+
+  const q1 = eng.questions[0];
+
+  // Player 1 uses 50:50 -> stays completely independent without pausing room or marking Player 2's lifeline used
+  const p1LifeWait = bus.waitFor('kbc:player_lifeline');
+  const ll1 = eng.submitLifeline('p1', 'fiftyFifty');
+  assert.equal(ll1.ok, true);
+  assert.equal(ll1.independent, true);
+  assert.equal(ll1.paused, false);
+  assert.equal(ll1.removedIndices.length, 2);
+  assert.equal(eng.phase, 'question');
+  assert.equal(bus.events.some((e) => e.name === 'kbc:lifeline_pause'), false);
+
+  const p1LifeEvt = await p1LifeWait;
+  assert.equal(p1LifeEvt.playerId, 'p1');
+  assert.equal(p1LifeEvt.result, undefined, 'Broadcast must not leak lifeline hints to teammates');
+
+  const p1Stats = eng.playerStats.get('p1');
+  const p2Stats = eng.playerStats.get('p2');
+  assert.equal(p1Stats.lifelines.fiftyFifty, true);
+  assert.equal(p2Stats.lifelines.fiftyFifty, false, 'Player 2 lifeline must remain unused');
+  assert.deepEqual(p2Stats.hiddenOptions, [], 'Player 1 50:50 must not hide options for Player 2');
+
+  // Player 2 can independently use 50:50 and Phone a Friend right away
+  const ll2 = eng.submitLifeline('p2', 'fiftyFifty');
+  assert.equal(ll2.ok, true);
+  assert.equal(ll2.independent, true);
+  assert.equal(eng.submitLifeline('p2', 'phoneFriend').ok, true);
+
+  // When both players lock before the 15s timer expires, round enters lock_check immediately
+  const lockCheckWait = bus.waitFor('kbc:lock_check');
+  const resWait = bus.waitFor('kbc:round_result');
+  const tStart = Date.now();
+  assert.equal(eng.submitAnswer('p1', (q1.correctIndex + 1) % 4).accepted, true);
+  assert.equal(eng.submitAnswer('p2', q1.correctIndex).accepted, true);
+
+  const lc = await lockCheckWait;
+  assert.equal(lc.reason, 'all_locked');
+  const res1 = await resWait;
+  assert.ok(Date.now() - tStart < 1000, 'Should not stall 15s once all players have locked');
+  assert.equal(res1.winner.id, 'p2');
+
+  eng.destroy();
+});

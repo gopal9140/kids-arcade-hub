@@ -66,6 +66,12 @@
               <span>👑 Raja Bajeer + Voice</span>
               <span>⚡ Tik Tak Toe 1v1</span>
             </div>
+            <div class="home-app-actions">
+              <button id="appUpdateQuickBtn" class="app-link-pill" type="button" data-app-update>
+                🔄 Update App
+              </button>
+              <span class="app-version-pill">v1.0.0</span>
+            </div>
           </div>
           <div class="home-hero-art" aria-hidden="true">
             <div class="home-orbit orbit-one"></div>
@@ -627,6 +633,70 @@
         </div>
       </section>
     </main>
+
+    <footer id="siteFooter" class="site-footer" aria-label="Website Footer">
+      <div class="site-footer-inner">
+        <div class="site-footer-brand">
+          <strong>KhelManch Live</strong>
+          <span class="muted">Play KBC, Raja Bajeer &amp; Tik Tak Toe live together</span>
+        </div>
+        <nav class="footer-menu" aria-label="Footer Menu">
+          <button
+            id="footerDownloadAppBtn"
+            class="footer-menu-link footer-download-btn hide-in-pwa"
+            type="button"
+            data-app-download
+          >
+            📲 Download App
+          </button>
+          <button id="footerUpdateAppBtn" class="footer-menu-link" type="button" data-app-update>
+            🔄 Update App
+          </button>
+          <a class="footer-menu-link" href="/privacy">🔒 Privacy Policy</a>
+        </nav>
+      </div>
+    </footer>
+
+    <div
+      id="installAppModal"
+      class="app-modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="installModalTitle"
+    >
+      <div class="app-modal card">
+        <div class="app-modal-head">
+          <h3 id="installModalTitle">📲 Download KhelManch App</h3>
+          <button
+            id="installModalCloseBtn"
+            class="btn btn-pill btn-ghost"
+            type="button"
+            aria-label="Close Install Guide"
+          >
+            ✕
+          </button>
+        </div>
+        <p class="muted">
+          Install KhelManch Live on your phone for full-screen gameplay and home-screen launch:
+        </p>
+        <div class="install-steps-list">
+          <div class="install-step-box">
+            <strong>🤖 Android (Chrome)</strong>
+            <span>Tap <b>⋮</b> (top-right menu) → <b>Install app</b> (or <b>Add to Home screen</b>).</span>
+          </div>
+          <div class="install-step-box">
+            <strong>🍎 iPhone / iPad (Safari)</strong>
+            <span>Tap <b>Share</b> (□↑) → <b>Add to Home Screen</b>.</span>
+          </div>
+        </div>
+        <div class="app-modal-actions">
+          <button id="installPromptRetryBtn" class="btn btn-primary hidden" type="button">
+            📲 Install Now
+          </button>
+          <button id="installModalDoneBtn" class="btn btn-secondary" type="button">Got it</button>
+        </div>
+      </div>
+    </div>
 
     <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
     <div id="moneyRainLayer" class="money-rain-layer hidden" aria-hidden="true"></div>
