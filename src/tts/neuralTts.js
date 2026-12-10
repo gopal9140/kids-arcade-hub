@@ -31,10 +31,13 @@ function normalizeLang(lang = 'hi-IN') {
 }
 
 function cleanTextForTts(text) {
-  return String(text || '')
-    .trim()
+  const normalized = String(text || '')
+    .replace(/[\r\n\t]+/g, ' ')
     .replace(/\s+/g, ' ')
-    .replace(/[<>]/g, '');
+    .replace(/[<>]/g, ' ')
+    .trim();
+  const hasDevanagari = /[\u0900-\u097F]/.test(normalized);
+  return normalized.replace(/\s*&\s*/g, hasDevanagari ? ' और ' : ' and ');
 }
 
 function splitTextChunks(text, maxLen = 180) {

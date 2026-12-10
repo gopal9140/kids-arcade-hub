@@ -18,9 +18,9 @@ class KbcGameEngine {
     this.getReadyFallbackMs = timingOverrides.getReadyMs ?? 14000;
     this.readingFallbackMs = timingOverrides.readingFallbackMs ?? 34000;
     this.questionMs =
-      timingOverrides.questionMs ?? (Number(room.gameSettings?.secondsPerQuestion) || 15) * 1000;
+      timingOverrides.questionMs ?? (Number(room.gameSettings?.secondsPerQuestion) || 30) * 1000;
     this.lifelinePauseMs = timingOverrides.lifelinePauseMs ?? 5000;
-    this.lockCheckMs = timingOverrides.lockCheckMs ?? 8000;
+    this.lockCheckMs = timingOverrides.lockCheckMs ?? 3000;
     this.jackpotWinFallbackMs = timingOverrides.jackpotWinMs ?? 28000;
     this.jackpotLoseFallbackMs = timingOverrides.jackpotLoseMs ?? 18000;
     this.roundResultFallbackMs = timingOverrides.roundResultMs ?? 18000;
