@@ -21,7 +21,7 @@ const GAMES = {
       category: 'all', // 'all' | 'animals' | 'space' | 'math' | 'gk'
       language: 'both', // 'both' | 'hi' | 'en'
       rounds: 16,
-      secondsPerQuestion: 15,
+      secondsPerQuestion: 30,
     },
   },
   chor_sipahi: {

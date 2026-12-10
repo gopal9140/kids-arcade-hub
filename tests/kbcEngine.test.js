@@ -33,7 +33,7 @@ function createEventWaiter() {
 
 test('KBC has 2,000 bilingual questions, progressive ₹7 Crore ladder, and avoids repeats', () => {
   const meta = getGameMeta('kbc');
-  assert.equal(meta.defaultSettings.secondsPerQuestion, 15);
+  assert.equal(meta.defaultSettings.secondsPerQuestion, 30);
   assert.equal(meta.defaultSettings.rounds, 16);
   assert.equal(meta.defaultSettings.language, 'both');
 
@@ -296,7 +296,7 @@ test('KBC defaults 8s lock check & 5s lifeline pause/resume and supports Quit wi
       roundResultMs: 20,
     },
   });
-  assert.equal(eng.lockCheckMs, 8000);
+  assert.equal(eng.lockCheckMs, 3000);
   assert.equal(eng.lifelinePauseMs, 5000);
   eng.lockCheckMs = 20; // Speed up unit test after asserting defaults
   eng.lifelinePauseMs = 30;

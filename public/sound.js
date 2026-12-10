@@ -31,10 +31,10 @@ class SoundFX {
   constructor() {
     this.muted = false;
     this.voiceEnabled = true;
-    this.voiceSpeed = 1.57;
+    this.voiceSpeed = 1.2;
     try {
       if (typeof localStorage !== 'undefined') {
-        const saved = Number(localStorage.getItem('kbc_voice_speed'));
+        const saved = Number(localStorage.getItem('kbc_voice_speed_v2'));
         if (Number.isFinite(saved) && saved >= 1.0 && saved <= 1.8) {
           this.voiceSpeed = saved;
         }
@@ -80,7 +80,7 @@ class SoundFX {
     this.voiceSpeed = Math.max(1.0, Math.min(1.8, Math.round(val * 100) / 100));
     try {
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('kbc_voice_speed', String(this.voiceSpeed));
+        localStorage.setItem('kbc_voice_speed_v2', String(this.voiceSpeed));
       }
     } catch {
       // Ignore storage errors
@@ -388,7 +388,6 @@ class SoundFX {
   }
 
   playLockSuspenseSequence() {
-    this.stopVoice();
     this.stopSuspenseMusic();
     const session = ++this._lockCheckSession;
     if (this.muted) return;
@@ -663,7 +662,7 @@ class SoundFX {
     const voices = this.getVoiceList();
     const lower = lang.toLowerCase();
     const isKnownFemale = (voice) =>
-      /(?:^|[^a-z])(?:female|woman|swara|neerja|kalpana|heera|lekha|zira|samantha|victoria|karen|veena|aditi|ananya|susan|jenny|aria|sonia|hazel|libby)(?:$|[^a-z])/i.test(
+      /(?:^|[^a-z])(?:female|woman|swara|neerja|kalpana|heera|lekha|zira|samantha|victoria|karen|veena|aditi|ananya|susan|jenny|aria|sonia|hazel|libby|google\s*(?:hindi|हिन्दी)|google\s*uk\s*english\s*female)(?:$|[^a-z])/i.test(
         `${voice.name || ''} ${voice.voiceURI || ''}`
       );
     const languageVoices = voices.filter((voice) => {
@@ -676,6 +675,60 @@ class SoundFX {
       voice,
       isHindi: Boolean(voice && String(voice.lang || '').toLowerCase().startsWith('hi')),
     };
+  }
+
+  splitSpeechChunks(text, maxLen = 185) {
+    const clean = String(text || '').trim().replace(/\s+/g, ' ');
+    if (!clean) return [];
+    if (clean.length <= maxLen) return [clean];
+
+    const sentences = clean
+      .split(/(?<=[।.?!])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const chunks = [];
+    let current = '';
+
+    const pushPiece = (piece) => {
+      if (piece.length <= maxLen) {
+        chunks.push(piece);
+        return;
+      }
+      let rem = piece;
+      while (rem.length > maxLen) {
+        let splitIdx = rem.lastIndexOf(',', maxLen);
+        if (splitIdx < Math.floor(maxLen * 0.45)) {
+          splitIdx = rem.lastIndexOf(' ', maxLen);
+        }
+        if (splitIdx <= 0) splitIdx = maxLen;
+        const head = rem.slice(0, splitIdx + (rem[splitIdx] === ',' ? 1 : 0)).trim();
+        if (head) chunks.push(head);
+        rem = rem.slice(splitIdx + 1).trim();
+      }
+      if (rem) chunks.push(rem);
+    };
+
+    for (const s of sentences) {
+      if (!current) {
+        if (s.length <= maxLen) {
+          current = s;
+        } else {
+          pushPiece(s);
+        }
+      } else if (current.length + 1 + s.length <= maxLen) {
+        current = `${current} ${s}`;
+      } else {
+        chunks.push(current);
+        if (s.length <= maxLen) {
+          current = s;
+        } else {
+          current = '';
+          pushPiece(s);
+        }
+      }
+    }
+    if (current) chunks.push(current);
+    return chunks.length > 0 ? chunks : [clean];
   }
 
   stopCurrentAudio() {
@@ -725,8 +778,15 @@ class SoundFX {
     if (inLen <= frameSize + hopIn + searchRadius) return inputBuf;
 
     const maxFrames = Math.floor((inLen - frameSize - searchRadius) / hopIn) + 1;
-    const outLen = (maxFrames - 1) * hopOut + frameSize;
+    const baseOutLen = (maxFrames - 1) * hopOut + frameSize;
+    const lastUsedEnd = chosenStartsSampleCount(maxFrames, hopIn, frameSize, inLen, searchRadius);
+    const tailLen = Math.max(0, Math.min(Math.round(0.08 * sr), inLen - lastUsedEnd));
+    const outLen = baseOutLen + tailLen;
     const outBuf = ctx.createBuffer(inputBuf.numberOfChannels, outLen, sr);
+
+    function chosenStartsSampleCount(frames, hIn, fSize, len, radius) {
+      return Math.min(len, (frames - 1) * hIn + fSize + radius);
+    }
 
     const fadeIn = new Float32Array(hopOut);
     const fadeOut = new Float32Array(hopOut);
@@ -778,6 +838,9 @@ class SoundFX {
       }
     }
 
+    const actualTailStart = chosenStarts[maxFrames - 1] + frameSize;
+    const actualTailLen = Math.max(0, Math.min(tailLen, inLen - actualTailStart));
+
     for (let ch = 0; ch < inputBuf.numberOfChannels; ch++) {
       const inData = inputBuf.getChannelData(ch);
       const outData = outBuf.getChannelData(ch);
@@ -795,6 +858,10 @@ class SoundFX {
           outData[outStart + i] = inData[start + i];
         }
       }
+      for (let i = 0; i < actualTailLen; i++) {
+        const fade = i > actualTailLen - 160 ? (actualTailLen - i) / 160 : 1;
+        outData[baseOutLen + i] = inData[actualTailStart + i] * Math.max(0, fade);
+      }
     }
 
     return outBuf;
@@ -810,16 +877,27 @@ class SoundFX {
     }
 
     const url = `/api/tts?text=${encodeURIComponent(text)}&lang=${encodeURIComponent(lang)}`;
-    const resp = await fetch(url, { signal });
-    if (!resp.ok) throw new Error(`TTS HTTP ${resp.status}`);
-    const arrayBuf = await resp.arrayBuffer();
-    const audioBuffer = await ctx.decodeAudioData(arrayBuf);
-    this._decodedCache.set(cacheKey, audioBuffer);
-    if (this._decodedCache.size > 40) {
-      const oldest = this._decodedCache.keys().next().value;
-      this._decodedCache.delete(oldest);
+    let lastErr = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (signal?.aborted) throw new Error('Aborted');
+      try {
+        const resp = await fetch(url, { signal });
+        if (!resp.ok) throw new Error(`TTS HTTP ${resp.status}`);
+        const arrayBuf = await resp.arrayBuffer();
+        const audioBuffer = await ctx.decodeAudioData(arrayBuf);
+        this._decodedCache.set(cacheKey, audioBuffer);
+        if (this._decodedCache.size > 60) {
+          const oldest = this._decodedCache.keys().next().value;
+          this._decodedCache.delete(oldest);
+        }
+        return audioBuffer;
+      } catch (err) {
+        lastErr = err;
+        if (signal?.aborted || attempt === 1) break;
+        await new Promise((r) => setTimeout(r, 150));
+      }
     }
-    return audioBuffer;
+    throw lastErr || new Error('TTS failed');
   }
 
   /**
@@ -827,7 +905,7 @@ class SoundFX {
    * natural studio female vocal EQ and compression.
    */
   playDecodedBuffer(audioBuffer, { semitones = 0, speed = null } = {}, seqId) {
-    return new Promise((resolve) => {
+    return new Promise(async (resolve) => {
       if (seqId !== this.sequenceId || this.muted || !this.voiceEnabled) {
         resolve();
         return;
@@ -838,8 +916,25 @@ class SoundFX {
         return;
       }
 
+      if (ctx.state === 'suspended') {
+        await ctx.resume().catch(() => {});
+      }
+      if (seqId !== this.sequenceId || this.muted || !this.voiceEnabled) {
+        resolve();
+        return;
+      }
+
+      let settled = false;
+      let fallbackTid = null;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (fallbackTid) clearTimeout(fallbackTid);
+        resolve();
+      };
+
       try {
-        const activeSpeed = speed ?? this.voiceSpeed ?? 1.57;
+        const activeSpeed = speed ?? this.voiceSpeed ?? 1.2;
         const pitchRate = Math.pow(2, semitones / 12);
         const compressRatio = activeSpeed / pitchRate;
         const processedBuf = this.wsolaStretchBuffer(ctx, audioBuffer, compressRatio);
@@ -887,46 +982,26 @@ class SoundFX {
         this._activeSource = source;
         source.onended = () => {
           if (this._activeSource === source) this._activeSource = null;
-          resolve();
+          finish();
         };
+        const expectedMs = Math.ceil((processedBuf.duration / Math.max(0.5, pitchRate)) * 1000);
+        fallbackTid = setTimeout(() => {
+          if (this._activeSource === source) this._activeSource = null;
+          finish();
+        }, expectedMs + 3000);
         source.start(0);
       } catch {
-        resolve();
+        finish();
       }
     });
   }
 
-  playBrowserSpeechFallback(item, seqId) {
+  playBrowserSpeechChunk(spokenText, targetLang, voice, isHindi, item, seqId) {
     return new Promise((resolve) => {
-      if (
-        seqId !== this.sequenceId ||
-        this.muted ||
-        !this.voiceEnabled ||
-        typeof window === 'undefined' ||
-        !('speechSynthesis' in window)
-      ) {
+      if (seqId !== this.sequenceId || this.muted || !this.voiceEnabled || !spokenText) {
         resolve();
         return;
       }
-
-      const targetLang = item.lang || 'en-IN';
-      const { voice, isHindi } = this.pickHeavyVoice(targetLang);
-      // Never allow the browser to choose its default voice: it may be male.
-      if (!voice) {
-        setTimeout(resolve, 350);
-        return;
-      }
-
-      const spokenText =
-        targetLang.toLowerCase().startsWith('hi') && !isHindi && item.hinglishText
-          ? item.hinglishText
-          : item.text;
-
-      if (!spokenText) {
-        resolve();
-        return;
-      }
-
       let settled = false;
       const done = () => {
         if (settled) return;
@@ -934,14 +1009,16 @@ class SoundFX {
         clearTimeout(guardTid);
         resolve();
       };
-      const guardTid = setTimeout(done, 6500);
+      const rate = Math.max(0.75, Number(item.rate ?? this.voiceSpeed ?? 1.2));
+      const guardMs = Math.max(12000, (spokenText.length / (9 * rate)) * 1000 + 4000);
+      const guardTid = setTimeout(done, guardMs);
 
       try {
         if (window.speechSynthesis.paused) window.speechSynthesis.resume();
         const utter = new SpeechSynthesisUtterance(spokenText);
         utter.voice = voice;
         utter.lang = voice.lang || (isHindi ? 'hi-IN' : 'en-IN');
-        utter.rate = item.rate ?? this.voiceSpeed ?? 1.57;
+        utter.rate = item.rate ?? this.voiceSpeed ?? 1.2;
         utter.pitch = item.pitch ?? 1.05;
         utter.volume = 1.0;
         this._activeUtterances.push(utter);
@@ -954,6 +1031,59 @@ class SoundFX {
     });
   }
 
+  async playBrowserSpeechFallback(item, seqId) {
+    if (
+      seqId !== this.sequenceId ||
+      this.muted ||
+      !this.voiceEnabled ||
+      typeof window === 'undefined' ||
+      !('speechSynthesis' in window)
+    ) {
+      return;
+    }
+
+    const targetLang = item.lang || 'en-IN';
+    const { voice, isHindi } = this.pickHeavyVoice(targetLang);
+    // Never allow the browser to choose its default voice: it may be male.
+    if (!voice) {
+      await new Promise((r) => setTimeout(r, 350));
+      return;
+    }
+
+    const spokenText =
+      targetLang.toLowerCase().startsWith('hi') && !isHindi && item.hinglishText
+        ? item.hinglishText
+        : item.text;
+
+    if (!spokenText) return;
+    const chunks = this.splitSpeechChunks(spokenText, 135);
+    for (const chunk of chunks) {
+      if (seqId !== this.sequenceId || this.muted || !this.voiceEnabled) return;
+      await this.playBrowserSpeechChunk(chunk, targetLang, voice, isHindi, item, seqId);
+    }
+  }
+
+  expandSpeechItems(items = []) {
+    const expanded = [];
+    for (const item of items) {
+      if (!item || !item.text) continue;
+      const parts = this.splitSpeechChunks(item.text, 200);
+      if (parts.length <= 1) {
+        expanded.push(item);
+      } else {
+        const hiParts = item.hinglishText ? this.splitSpeechChunks(item.hinglishText, 200) : [];
+        parts.forEach((part, idx) => {
+          expanded.push({
+            ...item,
+            text: part,
+            hinglishText: hiParts[idx] || (idx === 0 ? item.hinglishText : ''),
+          });
+        });
+      }
+    }
+    return expanded;
+  }
+
   async speak(text, { lang = 'hi-IN', semitones = 0, speed = null, hinglishText } = {}) {
     if (this.muted || !this.voiceEnabled || !text) return;
     const mySeqId = ++this.sequenceId;
@@ -961,26 +1091,34 @@ class SoundFX {
 
     const controller = new AbortController();
     this._activeAbort = controller;
+    const chunks = this.expandSpeechItems([{ text, lang, semitones, speed, hinglishText }]);
+    const prefetches = chunks.map((chunk) =>
+      this.fetchTtsAudioBuffer(chunk.text, chunk.lang || 'hi-IN', controller.signal).catch(() => null)
+    );
 
-    try {
-      const buf = await this.fetchTtsAudioBuffer(text, lang, controller.signal);
-      if (mySeqId !== this.sequenceId) return;
-      await this.playDecodedBuffer(buf, { semitones, speed }, mySeqId);
-    } catch {
-      if (mySeqId !== this.sequenceId) return;
-      await this.playBrowserSpeechFallback({ text, hinglishText, lang }, mySeqId);
+    for (let i = 0; i < chunks.length; i++) {
+      if (mySeqId !== this.sequenceId || this.muted || !this.voiceEnabled) return;
+      const chunk = chunks[i];
+      const buf = await prefetches[i];
+      if (mySeqId !== this.sequenceId || this.muted || !this.voiceEnabled) return;
+      if (buf) {
+        await this.playDecodedBuffer(buf, { semitones: chunk.semitones ?? 0, speed: chunk.speed ?? null }, mySeqId);
+      } else {
+        await this.playBrowserSpeechFallback(chunk, mySeqId);
+      }
     }
   }
 
   async speakSequence(
     items,
     onDone,
-    { pauseAfterMs = 0, mutedWaitMs = 1200, safetyMs = 26000 } = {}
+    { pauseAfterMs = 0, mutedWaitMs = 1200, safetyMs = 120000 } = {}
   ) {
     const mySeqId = ++this.sequenceId;
     this.stopCurrentAudio();
 
-    if (this.muted || !this.voiceEnabled || !items || items.length === 0) {
+    const expandedItems = this.expandSpeechItems(items);
+    if (this.muted || !this.voiceEnabled || expandedItems.length === 0) {
       setTimeout(() => {
         if (mySeqId === this.sequenceId && typeof onDone === 'function') onDone();
       }, mutedWaitMs);
@@ -989,6 +1127,7 @@ class SoundFX {
 
     let finished = false;
     let pauseTid = null;
+    let safetyTid = null;
 
     const completeNow = () => {
       if (finished) return;
@@ -1000,21 +1139,30 @@ class SoundFX {
       }
     };
 
-    const safetyTid = setTimeout(completeNow, safetyMs);
+    const armStallWatchdog = (budgetMs) => {
+      clearTimeout(safetyTid);
+      safetyTid = setTimeout(completeNow, Math.max(15000, budgetMs));
+    };
+
+    armStallWatchdog(Math.max(45000, safetyMs));
     const controller = new AbortController();
     this._activeAbort = controller;
 
-    const prefetchPromises = items.map((item) =>
+    const prefetchPromises = expandedItems.map((item) =>
       this.fetchTtsAudioBuffer(item.text, item.lang || 'hi-IN', controller.signal).catch(() => null)
     );
 
-    for (let i = 0; i < items.length; i++) {
+    for (let i = 0; i < expandedItems.length; i++) {
       if (finished || mySeqId !== this.sequenceId) return;
-      const item = items[i];
+      const item = expandedItems[i];
+      armStallWatchdog(30000);
       const decodedBuf = await prefetchPromises[i];
       if (finished || mySeqId !== this.sequenceId) return;
 
       if (decodedBuf) {
+        const rate = item.speed ?? this.voiceSpeed ?? 1.2;
+        const estMs = Math.ceil((decodedBuf.duration / Math.max(0.6, rate)) * 1000);
+        armStallWatchdog(estMs + 12000);
         await this.playDecodedBuffer(
           decodedBuf,
           {
@@ -1024,11 +1172,14 @@ class SoundFX {
           mySeqId
         );
       } else {
+        const rate = Math.max(0.75, Number(item.rate ?? this.voiceSpeed ?? 1.2));
+        const estMs = Math.ceil((item.text.length / (8 * rate)) * 1000);
+        armStallWatchdog(estMs + 15000);
         await this.playBrowserSpeechFallback(item, mySeqId);
       }
 
-      if (i < items.length - 1 && !finished && mySeqId === this.sequenceId) {
-        await new Promise((r) => setTimeout(r, 80));
+      if (i < expandedItems.length - 1 && !finished && mySeqId === this.sequenceId) {
+        await new Promise((r) => setTimeout(r, 60));
       }
     }
 
@@ -1036,6 +1187,7 @@ class SoundFX {
       if (pauseAfterMs <= 0) {
         completeNow();
       } else {
+        armStallWatchdog(pauseAfterMs + 5000);
         pauseTid = setTimeout(completeNow, pauseAfterMs);
       }
     }

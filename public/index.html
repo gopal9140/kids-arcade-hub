@@ -2,8 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Kids Arcade Hub — Kaun Banega Quiz Champ (₹7 Crore)</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Kids Arcade Hub — Live Multiplayer Game Studio</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -15,104 +15,139 @@
 
     <header class="topbar">
       <div class="brand">
-        <span class="brand-logo">🎮</span>
-        <div>
+        <span class="brand-logo" aria-hidden="true">🎮</span>
+        <div class="brand-copy">
           <h1>Kids Arcade Hub</h1>
-          <p class="brand-sub">Play Solo, vs AI Bots, or Synced with Friends!</p>
+          <p class="brand-sub">Live Studio Games — Solo, AI Bots &amp; Friends</p>
         </div>
       </div>
-      <div class="topbar-actions">
+      <nav class="topbar-actions" aria-label="Audio and Room Controls">
         <button id="voiceToggleBtn" class="btn btn-pill btn-ghost" type="button" title="Toggle Host Voice">
           🎙️ Voice On
         </button>
         <select id="voiceSpeedSelect" class="voice-speed-select" aria-label="Host Voice Speed" title="Host Voice Speed">
           <option value="1">1.0x Normal</option>
-          <option value="1.2">1.2x Pace</option>
+          <option value="1.2" selected>1.2x Pace</option>
           <option value="1.35">1.35x Studio</option>
           <option value="1.45">1.45x Brisk</option>
           <option value="1.5">1.5x Fast</option>
-          <option value="1.57" selected>1.57x Speed</option>
+          <option value="1.57">1.57x Speed</option>
           <option value="1.65">1.65x Quick</option>
         </select>
         <button id="soundToggleBtn" class="btn btn-pill btn-ghost" type="button" title="Toggle Music &amp; SFX">
           🔊 Music On
         </button>
         <button id="leaveRoomBtn" class="btn btn-pill btn-danger hidden" type="button">
-          🚪 Leave Room
+          🚪 Leave
         </button>
-      </div>
+      </nav>
     </header>
 
     <main class="container">
       <div id="toastBanner" class="toast hidden" role="status" aria-live="polite"></div>
 
       <!-- SCREEN 1: HOME & GAME MENU -->
-      <section id="homeScreen" class="screen">
-        <div class="card profile-card">
-          <div class="profile-grid">
-            <div class="field-group">
-              <label for="playerNameInput">Your Nickname</label>
-              <input
-                id="playerNameInput"
-                type="text"
-                maxlength="18"
-                placeholder="e.g. Aarav, Diya, Champ..."
-              />
+      <section id="homeScreen" class="screen home-screen">
+        <section class="home-hero" aria-labelledby="homeHeroTitle">
+          <div class="home-hero-copy">
+            <span class="home-eyebrow"><span class="live-dot"></span> LIVE MULTIPLAYER GAME STUDIO</span>
+            <h2 id="homeHeroTitle">Think fast.<br /><span>Play big.</span></h2>
+            <p>Pick your game, invite friends with a 4-letter code or play with smart AI bots across KBC, Raja Mantri, and Tik Tak Toe.</p>
+            <div class="home-proof-row">
+              <span>🏆 KBC ₹7 Crore Hot Seat</span>
+              <span>👑 Raja Mantri + Voice</span>
+              <span>⚡ Tik Tak Toe 1v1</span>
             </div>
-            <div class="field-group">
-              <label>Pick Your Avatar</label>
+          </div>
+          <div class="home-hero-art" aria-hidden="true">
+            <div class="home-orbit orbit-one"></div>
+            <div class="home-orbit orbit-two"></div>
+            <div class="home-stage-token">₹</div>
+            <div class="home-stage-caption"><strong>THE HOT SEAT</strong><span>IS WAITING FOR YOU</span></div>
+            <span class="home-spark spark-one">✦</span><span class="home-spark spark-two">✧</span>
+          </div>
+        </section>
+
+        <section class="home-setup card" aria-labelledby="homeSetupTitle">
+          <div class="home-setup-heading">
+            <span class="home-step">01</span>
+            <div>
+              <h2 id="homeSetupTitle">Player Profile</h2>
+              <p>Choose a nickname and avatar for the scoreboard.</p>
+            </div>
+          </div>
+          <div class="home-setup-fields">
+            <div class="field-group nickname-field">
+              <label for="playerNameInput">Nickname <span>Required</span></label>
+              <input id="playerNameInput" type="text" maxlength="18" placeholder="Enter your name" autocomplete="nickname" required aria-describedby="playerNameError" />
+              <span id="playerNameError" class="nickname-error hidden" role="alert">Enter a nickname before you play.</span>
+            </div>
+            <div class="field-group avatar-field">
+              <label>Choose your avatar</label>
               <div id="avatarPicker" class="avatar-picker"></div>
             </div>
           </div>
-        </div>
+        </section>
 
-        <div class="section-header">
-          <h2>🎯 Game Menu — Choose a Game</h2>
-          <span class="badge badge-info">Real-Time Sync + AI Bots</span>
+        <div class="home-section-heading">
+          <div>
+            <span class="home-step">02</span>
+            <div>
+              <h2>Choose your game</h2>
+              <p>Select one of our synced arcade experiences.</p>
+            </div>
+          </div>
+          <span class="home-live-badge">● REAL-TIME SYNC + AI</span>
         </div>
-
         <div id="homeGameMenu" class="game-menu-grid"></div>
 
+        <div class="home-section-heading play-heading">
+          <div>
+            <span class="home-step">03</span>
+            <div>
+              <h2>Start or join a match</h2>
+              <p>Play solo immediately or create a private room for friends.</p>
+            </div>
+          </div>
+        </div>
         <div class="play-modes-grid">
-          <div class="card mode-card">
-            <h3>🕹️ Play Single Player / vs AI</h3>
-            <p>Jump straight in alone or race smart AI bots—no waiting needed!</p>
-            <div class="inline-controls">
-              <label for="quickBotsCount">AI Bots:</label>
+          <div class="card mode-card home-mode-card solo-mode-card">
+            <div class="home-mode-icon">⚡</div>
+            <div>
+              <h3>Quick Play (Solo / AI)</h3>
+              <p>Jump straight into a room with bots or pass-and-play.</p>
+            </div>
+            <div class="inline-controls home-mode-controls">
+              <label for="quickBotsCount">Players</label>
               <select id="quickBotsCount">
-                <option value="0" selected>0 (Solo — Only Me, No Bots)</option>
-                <option value="local">2 Players (Same Device Pass &amp; Play)</option>
-                <option value="1">1 AI Bot</option>
-                <option value="3">3 AI Bots</option>
-                <option value="5">5 AI Bots</option>
+                <option value="0" selected>Solo — just me</option>
+                <option value="local">2 players — pass &amp; play</option>
+                <option value="1">1 AI opponent</option>
+                <option value="3">3 AI opponents</option>
+                <option value="5">5 AI opponents</option>
               </select>
-              <select id="quickBotDiff">
-                <option value="easy">Easy Bots</option>
-                <option value="medium" selected>Medium Bots</option>
-                <option value="smart">Smart Bots</option>
+              <select id="quickBotDiff" aria-label="AI difficulty">
+                <option value="easy">Easy AI</option>
+                <option value="medium" selected>Medium AI</option>
+                <option value="smart">Smart AI</option>
               </select>
             </div>
             <button id="quickPlayBtn" class="btn btn-primary btn-lg" type="button">
-              ⚡ Play Now
+              <span>Play now</span> <span aria-hidden="true">→</span>
             </button>
           </div>
 
-          <div class="card mode-card">
-            <h3>👨‍👩‍👧‍👦 Play with Friends (Room Code)</h3>
-            <p>Create a room and share the 4-letter code, or join a friend’s room!</p>
-            <div class="join-row">
-              <button id="createRoomBtn" class="btn btn-secondary" type="button">
-                ➕ Create Room
-              </button>
+          <div class="card mode-card home-mode-card friends-mode-card">
+            <div class="home-mode-icon">👋</div>
+            <div>
+              <h3>Play with friends</h3>
+              <p>Create a private room or join with a 4-letter code.</p>
+            </div>
+            <div class="home-friend-actions">
+              <button id="createRoomBtn" class="btn btn-secondary" type="button">Create Private Room</button>
               <div class="join-input-wrap">
-                <input
-                  id="joinCodeInput"
-                  type="text"
-                  maxlength="4"
-                  placeholder="CODE"
-                  aria-label="Room Code"
-                />
-                <button id="joinRoomBtn" class="btn btn-accent" type="button">Join</button>
+                <input id="joinCodeInput" type="text" maxlength="4" placeholder="CODE" aria-label="Room Code" />
+                <button id="joinRoomBtn" class="btn btn-accent" type="button">Join Room</button>
               </div>
             </div>
           </div>
@@ -122,11 +157,11 @@
       <!-- SCREEN 2: LOBBY WITH GAME MENU & MEMBER SLOTS -->
       <section id="lobbyScreen" class="screen hidden">
         <div class="card lobby-header-card">
-          <div>
+          <div class="lobby-header-info">
             <span class="badge badge-purple" id="lobbyGameBadge">🏆 KBC Speed Quiz</span>
             <h2 id="lobbyTitle">Game Lobby</h2>
             <p id="lobbySubtitle" class="muted">
-              Fill slots with friends using the code, add AI bots, or start solo!
+              Share the room code with friends, add AI bots, or launch solo!
             </p>
           </div>
           <div class="room-code-box">
@@ -139,7 +174,7 @@
         </div>
 
         <div class="lobby-layout">
-          <div class="card">
+          <div class="card lobby-players-card">
             <div class="card-head">
               <h3>🪑 Player &amp; AI Slots</h3>
               <div id="botToolbar" class="inline-controls">
@@ -160,12 +195,7 @@
           </div>
 
           <div class="lobby-side">
-            <div class="card">
-              <h3>🎲 Switch Game</h3>
-              <div id="lobbyGameSwitcher" class="mini-game-list"></div>
-            </div>
-
-            <div class="card" id="kbcSettingsCard">
+            <div class="card lobby-settings-card" id="kbcSettingsCard">
               <h3>⚙️ KBC Studio Settings</h3>
               <div class="settings-form">
                 <label>
@@ -179,10 +209,10 @@
                 <label>
                   Student Level
                   <select id="settingDifficulty">
-                    <option value="progressive" selected>Progressive: Class 6–10 → Graduation → Advanced</option>
+                    <option value="progressive" selected>Progressive: Class 6–10 → Graduation → Master’s</option>
                     <option value="easy">Easy · Classes 6–10</option>
                     <option value="medium">Medium · Graduation</option>
-                    <option value="hard">Hard · Postgraduate / Master’s</option>
+                    <option value="hard">Hard · Master’s</option>
                   </select>
                 </label>
                 <label>
@@ -215,33 +245,33 @@
                 <label>
                   Timer
                   <select id="settingSeconds">
-                    <option value="15" selected>15 seconds (Official)</option>
+                    <option value="15">15 seconds</option>
                     <option value="20">20 seconds</option>
-                    <option value="30">30 seconds</option>
+                    <option value="30" selected>30 seconds (Default)</option>
                   </select>
                 </label>
               </div>
             </div>
 
-            <div class="card hidden" id="chorSipahiSettingsCard">
+            <div class="card lobby-settings-card hidden" id="chorSipahiSettingsCard">
               <h3>👑 Raja Mantri Settings</h3>
               <div class="settings-form">
-                  <label>
-                    Rounds
-                    <select id="csSettingRounds">
-                      <option value="3">3 Rounds</option>
-                      <option value="5" selected>5 Rounds</option>
-                      <option value="7">7 Rounds</option>
-                      <option value="10">10 Rounds</option>
-                    </select>
-                  </label>
-                </div>
+                <label>
+                  Rounds
+                  <select id="csSettingRounds">
+                    <option value="3">3 Rounds</option>
+                    <option value="5" selected>5 Rounds</option>
+                    <option value="7">7 Rounds</option>
+                    <option value="10">10 Rounds</option>
+                  </select>
+                </label>
               </div>
+            </div>
 
             <div class="card hidden" id="ttSymbolCard">
               <h3>🎭 Reserve Your Mark (✕ or ◯)</h3>
-              <p class="muted" style="font-size:0.84rem;margin:4px 0 10px">
-                Choose your mark — once picked by a person, it stays reserved for them!
+              <p class="muted tt-reserve-hint">
+                Choose your mark — once picked by a player, it stays reserved for them!
               </p>
               <div class="tt-symbol-picker">
                 <button id="ttReserveXBtn" class="tt-reserve-btn is-x" type="button">
@@ -255,7 +285,7 @@
               </div>
             </div>
 
-            <div class="card hidden" id="tiktakSettingsCard">
+            <div class="card lobby-settings-card hidden" id="tiktakSettingsCard">
               <h3>⚡ Tik Tak Toe Settings</h3>
               <div class="settings-form">
                 <label>
@@ -279,38 +309,122 @@
         </div>
       </section>
 
-      <!-- SCREEN 3: REAL KBC HOT SEAT STUDIO ARENA -->
+      <!-- SCREEN 3A: REAL KBC HOT SEAT STUDIO ARENA -->
       <section id="kbcScreen" class="screen hidden kbc-studio">
         <img class="kbc-stage-bg" src="/images/kbc-stage.svg" alt="" aria-hidden="true" />
         <div class="kbc-stage-spotlights" aria-hidden="true"></div>
 
         <div class="kbc-studio-layout">
           <div class="kbc-main-col">
+            <!-- Top Broadcast HUD: Emblem + Round/Prize Badges + Integrated Clock + Mobile Ladder Toggle -->
             <div class="kbc-studio-header">
               <div class="kbc-logo-emblem">
-                <span class="kbc-emblem-ring" title="Current Safe / Won Prize">₹</span>
-                <div>
+                <span class="kbc-emblem-ring" aria-hidden="true">₹</span>
+                <div class="kbc-title-meta">
                   <div class="kbc-show-title">KAUN BANEGA QUIZ CHAMP</div>
                   <div class="kbc-meta-badges">
                     <span id="kbcRoundBadge" class="kbc-tag">Q 1 / 16</span>
                     <span id="kbcPrizeBadge" class="kbc-tag kbc-prize-tag">₹1,000</span>
                     <span id="kbcCatBadge" class="kbc-tag">SPACE</span>
-                    <span id="kbcDiffBadge" class="kbc-tag">EASY</span>
+                    <span id="kbcDiffBadge" class="kbc-tag">CLASS 6–10</span>
                   </div>
                 </div>
               </div>
 
-              <!-- 4 Authentic Circular KBC Lifelines + Quit with Safe Padav -->
-              <div class="kbc-lifelines-bar" aria-label="KBC Lifelines and Quit">
+              <div class="kbc-header-tools">
+                <div class="kbc-clock-container" aria-label="Question Countdown Timer">
+                  <svg class="kbc-clock-svg" viewBox="0 0 120 120">
+                    <g class="kbc-spiro-petals" stroke="rgba(165,180,252,0.34)" stroke-width="1" fill="none">
+                      <ellipse cx="60" cy="60" rx="46" ry="18" transform="rotate(0 60 60)" />
+                      <ellipse cx="60" cy="60" rx="46" ry="18" transform="rotate(30 60 60)" />
+                      <ellipse cx="60" cy="60" rx="46" ry="18" transform="rotate(60 60 60)" />
+                      <ellipse cx="60" cy="60" rx="46" ry="18" transform="rotate(90 60 60)" />
+                      <ellipse cx="60" cy="60" rx="46" ry="18" transform="rotate(120 60 60)" />
+                      <ellipse cx="60" cy="60" rx="46" ry="18" transform="rotate(150 60 60)" />
+                    </g>
+                    <circle class="kbc-clock-track" cx="60" cy="60" r="52" />
+                    <circle id="kbcClockArc" class="kbc-clock-arc" cx="60" cy="60" r="52" />
+                  </svg>
+                  <div class="kbc-clock-inner">
+                    <span id="kbcTimerText" class="kbc-clock-num">30</span>
+                    <span class="kbc-clock-sec">SEC</span>
+                  </div>
+                </div>
                 <button
-                  id="kbcQuitBtn"
-                  class="btn btn-pill kbc-quit-btn"
+                  id="kbcLadderToggleBtn"
+                  class="btn btn-pill btn-ghost kbc-ladder-toggle-btn"
                   type="button"
-                  disabled
-                  title="Cross a Safe Padav (₹40,000+) first to quit and keep your Safe Amount"
+                  aria-expanded="false"
+                  aria-controls="kbcLadderPanel"
                 >
-                  🔒 Safe Padav: ₹0
+                  💰 Ladder
                 </button>
+              </div>
+            </div>
+
+            <!-- Live Player Scoreboard -->
+            <div id="kbcScoreboard" class="scoreboard-strip"></div>
+
+            <!-- Host Portrait + Full-Sentence Dialogue Strip -->
+            <div class="kbc-host-stage">
+              <div class="kbc-host-frame">
+                <img
+                  id="kbcHostImg"
+                  src="/images/kbc-host.svg"
+                  alt="KBC Quiz Host"
+                  class="kbc-host-img"
+                />
+                <span id="kbcVoiceWave" class="kbc-voice-wave hidden" aria-hidden="true">
+                  <span></span><span></span><span></span><span></span>
+                </span>
+              </div>
+              <div class="kbc-host-dialogue">
+                <div class="kbc-host-label">🎙️ HOST — HOT SEAT STUDIO</div>
+                <div id="kbcHostStatus" class="kbc-host-speech">
+                  Namaskar! Hot seat par aapka swagat hai...
+                </div>
+              </div>
+              <button id="kbcStartClockNowBtn" class="btn btn-pill btn-ghost hidden" type="button">
+                ⏱️ Start Timer
+              </button>
+            </div>
+
+            <!-- Get Ready State -->
+            <div id="kbcReadyPanel" class="kbc-hex-stage center-panel hidden">
+              <div class="kbc-spotlight-icon">✨</div>
+              <div id="kbcReadyPrize" class="kbc-ready-prize">For ₹1,000</div>
+              <h2 id="kbcReadyTitle" class="kbc-gold-title">Welcome to the Hot Seat!</h2>
+              <p class="kbc-subtitle">
+                Listen carefully! Once the Host finishes reading, the timer starts immediately.
+              </p>
+            </div>
+
+            <!-- Active Question & In-Place Reveal Board -->
+            <div id="kbcQuestionPanel" class="kbc-stage-board hidden">
+              <div class="kbc-question-wrapper">
+                <div class="kbc-gold-line" aria-hidden="true"></div>
+                <div class="kbc-question-hex">
+                  <h2 id="kbcQuestionText" class="kbc-question-text">Question loads here...</h2>
+                  <p id="kbcQuestionTextHi" class="kbc-question-text-hi"></p>
+                </div>
+                <div class="kbc-gold-line" aria-hidden="true"></div>
+              </div>
+
+              <div id="kbcLockStatusBanner" class="kbc-lock-banner hidden"></div>
+
+              <div class="kbc-options-stage">
+                <div id="kbcOptionsGrid" class="kbc-options-grid"></div>
+                <div id="kbcCenterTimer" class="kbc-center-timer hidden" aria-live="polite">
+                  <span id="kbcCenterTimerNum">30</span>
+                </div>
+              </div>
+
+              <div id="kbcLifelinePanel" class="kbc-lifeline-panel hidden"></div>
+            </div>
+
+            <!-- Fixed-Slot Lifelines & Safe Padav Dock (Console Strip on Desktop, Sticky Bottom Thumb Bar on Mobile) -->
+            <div class="kbc-lifelines-bar" aria-label="KBC Lifelines and Quit">
+              <div class="kbc-lifelines-slots">
                 <button
                   id="kbcLife5050"
                   class="kbc-lifeline-btn"
@@ -318,14 +432,14 @@
                   title="50:50 — Removes 2 wrong answers"
                   aria-label="50:50 Lifeline"
                 >
-                  <span class="ll-icon">50:50</span>
-                  <span class="ll-label">50/50</span>
+                  <span class="ll-icon">✂️</span>
+                  <span class="ll-label">50:50</span>
                 </button>
                 <button
                   id="kbcLifePhone"
                   class="kbc-lifeline-btn"
                   type="button"
-                  title="Phone a Friend — Reveals right answer in 2s"
+                  title="Phone a Friend — Tells right answer"
                   aria-label="Phone a Friend Lifeline"
                 >
                   <span class="ll-icon">📞</span>
@@ -352,123 +466,29 @@
                   <span class="ll-label">Expert</span>
                 </button>
               </div>
-            </div>
-
-            <!-- Authentic KBC Geometric Spirograph Clock with Dot Connectors -->
-            <div class="kbc-spiro-clock-row">
-              <span class="kbc-dot-chain left" aria-hidden="true"><span>o</span>••••••••••••••••</span>
-              <div class="kbc-clock-container" aria-label="Question Countdown Timer">
-                <svg class="kbc-clock-svg" viewBox="0 0 120 120">
-                  <g class="kbc-spiro-petals" stroke="rgba(165,180,252,0.34)" stroke-width="1" fill="none">
-                    <ellipse cx="60" cy="60" rx="46" ry="18" transform="rotate(0 60 60)" />
-                    <ellipse cx="60" cy="60" rx="46" ry="18" transform="rotate(30 60 60)" />
-                    <ellipse cx="60" cy="60" rx="46" ry="18" transform="rotate(60 60 60)" />
-                    <ellipse cx="60" cy="60" rx="46" ry="18" transform="rotate(90 60 60)" />
-                    <ellipse cx="60" cy="60" rx="46" ry="18" transform="rotate(120 60 60)" />
-                    <ellipse cx="60" cy="60" rx="46" ry="18" transform="rotate(150 60 60)" />
-                  </g>
-                  <circle class="kbc-clock-track" cx="60" cy="60" r="52" />
-                  <circle id="kbcClockArc" class="kbc-clock-arc" cx="60" cy="60" r="52" />
-                </svg>
-                <div class="kbc-clock-inner">
-                  <span id="kbcTimerText" class="kbc-clock-num">15</span>
-                  <span class="kbc-clock-sec">SEC</span>
-                </div>
-              </div>
-              <span class="kbc-dot-chain right" aria-hidden="true">••••••••••••••••<span>o</span></span>
-            </div>
-
-            <div id="kbcScoreboard" class="scoreboard-strip"></div>
-
-            <!-- Host Portrait + Live Dialogue Strip -->
-            <div class="kbc-host-stage">
-              <div class="kbc-host-frame">
-                <img
-                  id="kbcHostImg"
-                  src="/images/kbc-host.svg"
-                  alt="KBC Quiz Host"
-                  class="kbc-host-img"
-                />
-                <span id="kbcVoiceWave" class="kbc-voice-wave hidden" aria-hidden="true">
-                  <span></span><span></span><span></span><span></span>
-                </span>
-              </div>
-              <div class="kbc-host-dialogue">
-                <div class="kbc-host-label">🎙️ HOST — HOT SEAT STUDIO</div>
-                <div id="kbcHostStatus" class="kbc-host-speech">
-                  Namaskar! Hot seat par aapka swagat hai...
-                </div>
-              </div>
-              <button id="kbcStartClockNowBtn" class="btn btn-pill btn-ghost hidden" type="button">
-                ⏱️ Start Timer Now
+              <button
+                id="kbcQuitBtn"
+                class="btn btn-pill kbc-quit-btn"
+                type="button"
+                disabled
+                title="Cross a Safe Padav (₹40,000+) first to quit and keep your Safe Amount"
+              >
+                🔒 Safe: ₹0
               </button>
-            </div>
-
-            <!-- Get Ready State -->
-            <div id="kbcReadyPanel" class="kbc-hex-stage center-panel hidden">
-              <div class="kbc-spotlight-icon">✨</div>
-              <div id="kbcReadyPrize" class="kbc-ready-prize">For ₹1,000</div>
-              <h2 id="kbcReadyTitle" class="kbc-gold-title">Welcome to the Hot Seat!</h2>
-              <p class="kbc-subtitle">
-                Listen carefully! Once the Host finishes reading, the timer starts immediately.
-              </p>
-            </div>
-
-            <!-- Active Question & In-Place Reveal Board -->
-            <div id="kbcQuestionPanel" class="kbc-stage-board hidden">
-              <div class="kbc-question-wrapper">
-                <div class="kbc-gold-line"></div>
-                <div class="kbc-question-hex">
-                  <h2 id="kbcQuestionText" class="kbc-question-text">Question loads here...</h2>
-                  <p id="kbcQuestionTextHi" class="kbc-question-text-hi"></p>
-                </div>
-                <div class="kbc-gold-line"></div>
-              </div>
-
-              <div id="kbcLifelinePanel" class="kbc-lifeline-panel hidden"></div>
-
-              <div id="kbcLockStatusBanner" class="kbc-lock-banner hidden"></div>
-
-              <div class="kbc-options-stage">
-                <div id="kbcOptionsGrid" class="kbc-options-grid"></div>
-                <div id="kbcCenterTimer" class="kbc-center-timer hidden" aria-live="polite">
-                  <span id="kbcCenterTimerNum">15</span>
-                </div>
-              </div>
-
-              <!-- Reveal Panel shown below the green/red options when timer ends -->
-              <div id="kbcResultPanel" class="kbc-result-stage hidden">
-                <div class="kbc-result-banner">
-                  <div id="kbcResultEmoji" class="result-emoji">🖥️</div>
-                  <h2 id="kbcResultHeadline" class="kbc-gold-title">
-                    Computer mahashay, batayein iska sahi jawaab kya hai?
-                  </h2>
-                  <p id="kbcCorrectAnswerLine" class="kbc-correct-line"></p>
-                </div>
-
-                <div id="kbcRoundBreakdown" class="kbc-breakdown-list"></div>
-                <div id="kbcFunFact" class="kbc-fun-fact"></div>
-
-                <div class="result-actions">
-                  <button id="kbcNextBtn" class="btn kbc-gold-btn hidden" type="button">
-                    Next Question ➡️
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Safe Emoji Reaction Bar -->
-            <div class="reaction-bar card kbc-reaction-bar">
-              <span class="muted">Audience:</span>
-              <div id="reactionButtons" class="reaction-buttons"></div>
-              <div id="reactionFeed" class="reaction-feed"></div>
             </div>
           </div>
 
-          <!-- Right Sidebar: Authentic KBC ₹1,000 -> ₹7 Crore Money Tree -->
-          <aside class="kbc-ladder-panel" aria-label="Prize Ladder">
-            <div class="kbc-ladder-title">💰 PRIZE LADDER</div>
-            <div class="muted" style="font-size:0.72rem;text-align:center;margin-bottom:6px">
+          <div id="kbcLadderBackdrop" class="kbc-ladder-backdrop hidden" aria-hidden="true"></div>
+
+          <!-- Right Sidebar on Desktop / Slide-Up Drawer on Mobile: KBC Prize Ladder -->
+          <aside id="kbcLadderPanel" class="kbc-ladder-panel" aria-label="Prize Ladder">
+            <div class="kbc-ladder-head">
+              <div class="kbc-ladder-title">💰 PRIZE LADDER</div>
+              <button id="kbcLadderCloseBtn" class="icon-btn kbc-ladder-close-btn" type="button" aria-label="Close Prize Ladder">
+                ✕
+              </button>
+            </div>
+            <div class="kbc-ladder-note">
               💎 Safe: ₹40K • ₹1L • ₹50L • ₹1Cr • ₹7Cr
             </div>
             <ul id="kbcLadderList" class="kbc-ladder-list"></ul>
@@ -479,12 +499,24 @@
       <!-- SCREEN 3B: RAJA MANTRI CHOR SIPAHI ROYAL COURT -->
       <section id="chorSipahiScreen" class="screen hidden cs-arena">
         <div class="cs-header card">
-          <div>
+          <div class="cs-header-main">
             <div class="kbc-show-title">👑 RAJA MANTRI CHOR SIPAHI</div>
             <div class="kbc-meta-badges">
               <span id="csRoundBadge" class="kbc-tag">Round 1 / 5</span>
               <span id="csPhaseBadge" class="kbc-tag kbc-prize-tag">SHUFFLING CHITS</span>
             </div>
+          </div>
+          <div class="cs-secret-inline" id="csSecretBanner">
+            <div class="cs-chit-pill">
+              <span id="csMyChitIcon" class="cs-chit-icon">📜</span>
+              <div class="cs-chit-copy">
+                <div class="cs-chit-eyebrow">YOUR SECRET PARCHI</div>
+                <div id="csMyChitTitle" class="cs-chit-title">Waiting for chit...</div>
+              </div>
+            </div>
+            <button id="csToggleHideBtn" class="btn btn-pill btn-ghost" type="button">
+              🙈 Hide
+            </button>
           </div>
         </div>
 
@@ -518,20 +550,7 @@
           </button>
         </div>
 
-        <div class="cs-secret-banner card" id="csSecretBanner">
-          <div class="cs-chit-pill">
-            <span id="csMyChitIcon" class="cs-chit-icon">📜</span>
-            <div>
-              <div class="muted" style="font-size:0.74rem">YOUR SECRET CHIT (PARCHI)</div>
-              <div id="csMyChitTitle" class="cs-chit-title">Waiting for chit...</div>
-            </div>
-          </div>
-          <button id="csToggleHideBtn" class="btn btn-pill btn-ghost" type="button">
-            🙈 Hide
-          </button>
-        </div>
-
-        <!-- Primary Mobile Action Prompt -->
+        <!-- Primary Action Callout -->
         <div id="csActionCard" class="cs-action-card">
           <div id="csBannerMessage" class="cs-action-text">
             Shuffling 4 secret chits...
@@ -541,7 +560,7 @@
           </button>
         </div>
 
-        <!-- Tossing Parchis (Folded Paper Chits) Animation Stage -->
+        <!-- Tossing Parchis Animation Stage -->
         <div id="csTossStage" class="cs-toss-stage hidden" aria-hidden="true">
           <div class="cs-parchi p1">📜<span>PARCHI</span></div>
           <div class="cs-parchi p2">📜<span>PARCHI</span></div>
@@ -549,7 +568,7 @@
           <div class="cs-parchi p4">📜<span>PARCHI</span></div>
         </div>
 
-        <!-- Known Roles Strip (Raja + Mantri compact on phone during guessing) -->
+        <!-- Known Roles Strip -->
         <div id="csKnownRow" class="cs-known-row hidden"></div>
 
         <!-- Suspects / Court Cards -->
@@ -564,7 +583,7 @@
         </div>
 
         <div class="cs-bluff-bar card">
-          <span class="muted" style="font-size:0.84rem;font-weight:700">💬 Send Clue / Bluff:</span>
+          <span class="cs-bluff-label">💬 Quick Clue / Bluff</span>
           <div id="csBluffButtons" class="cs-bluff-grid"></div>
         </div>
       </section>
@@ -632,12 +651,12 @@
         </div>
       </section>
 
-      <!-- SCREEN 4: PODIUM / ₹7 CRORE CELEBRATION -->
+      <!-- SCREEN 4: PODIUM / MATCH COMPLETE -->
       <section id="podiumScreen" class="screen hidden">
         <div class="card podium-card kbc-podium-card">
           <div class="trophy-hero">🏆</div>
           <h2 id="podiumTitle" class="kbc-gold-title">Match Complete!</h2>
-          <p id="podiumSubtitle" class="muted">Final Winnings &amp; Awards (Max ₹7 Crore)</p>
+          <p id="podiumSubtitle" class="muted">Final Winnings &amp; Awards</p>
 
           <div id="podiumStandings" class="podium-standings"></div>
           <div id="podiumAwards" class="awards-row"></div>
